@@ -1,13 +1,11 @@
 use serde::{Deserialize, Serialize};
-use std::hash::{Hash, Hasher};
 
 use crate::types::{InputPollOptionMedia, MessageEntity, ParseMode};
 
 /// This object contains information about one answer option in a poll to send.
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputpolloption).
-#[derive(Clone, Debug)]
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputPollOption {
     /// Option text, 1-100 characters.
@@ -17,26 +15,8 @@ pub struct InputPollOption {
     pub formatting: Option<InputPollOptionFormatting>,
 
     /// Media accompanying the poll option.
-    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
-    #[cfg_attr(test, schemars(!skip_deserializing))]
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub media: Option<InputPollOptionMedia>,
-}
-
-impl PartialEq for InputPollOption {
-    fn eq(&self, other: &Self) -> bool {
-        self.text == other.text
-            && self.formatting == other.formatting
-            && serde_json::to_value(&self.media).ok() == serde_json::to_value(&other.media).ok()
-    }
-}
-
-impl Eq for InputPollOption {}
-
-impl Hash for InputPollOption {
-    fn hash<H: Hasher>(&self, state: &mut H) {
-        self.text.hash(state);
-        self.formatting.hash(state);
-    }
 }
 
 #[derive(Clone, Debug)]

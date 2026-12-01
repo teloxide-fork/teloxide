@@ -1,5 +1,5 @@
 #![allow(clippy::large_enum_variant)]
-use serde::{de::MapAccess, Deserialize, Serialize, Serializer};
+use serde::{de::MapAccess, Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::types::{
@@ -17,6 +17,7 @@ use crate::types::{
 /// [object]: https://core.telegram.org/bots/api#available-types
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct Update {
     /// The update‘s unique identifier. Update identifiers start from a certain
     /// positive number and increase sequentially. This ID becomes especially
@@ -40,9 +41,12 @@ pub struct Update {
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
 #[derive(Serialize, Deserialize)]
 #[serde(transparent)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct UpdateId(pub u32);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
 pub enum UpdateKind {
     // NB: When adding new variants, don't forget to update
     //     - `AllowedUpdate`
@@ -181,6 +185,8 @@ pub enum UpdateKind {
     ///
     /// **Note that deserialize implementation always returns an empty value**,
     /// teloxide fills in the data when doing deserialization.
+    #[serde(untagged)]
+    #[cfg_attr(test, schemars(skip))]
     Error(Value),
 }
 
@@ -260,14 +266,16 @@ impl Update {
         // 2 = LRR
         // 3 = RLL
         // 4 = RLR
-        // 5 = RR
+        // 5 = RRL
+        // 6 = RRR
 
         let i0 = |x| L(L(x));
         let i1 = |x| L(R(L(x)));
         let i2 = |x| L(R(R(x)));
         let i3 = |x| R(L(L(x)));
         let i4 = |x| R(L(R(x)));
-        let i5 = |x| R(R(x));
+        let i5 = |x| R(R(L(x)));
+        let i6 = |x| R(R(R(x)));
 
         match &self.kind {
             UpdateKind::Message(message)
@@ -316,14 +324,15 @@ impl Update {
                 }
                 i5(empty())
             }
-            UpdateKind::ManagedBot(u) => i1(once(&u.user)),
+            UpdateKind::ManagedBot(u) => i6([&u.user, &u.bot].into_iter()),
             UpdateKind::Subscription(u) => i1(once(&u.user)),
             UpdateKind::WidgetQuery(q) => i1(once(&q.from)),
             UpdateKind::SharedWidgetQuery(q) => i1(once(&q.from)),
 
-            UpdateKind::ChatJoinRequest(_)
-            | UpdateKind::MessageReactionCount(_)
-            | UpdateKind::BusinessConnection(_)
+            UpdateKind::ChatJoinRequest(request) => i1(once(&request.from)),
+            UpdateKind::BusinessConnection(connection) => i1(once(&connection.user)),
+
+            UpdateKind::MessageReactionCount(_)
             | UpdateKind::DeletedBusinessMessages(_)
             | UpdateKind::StoppedMessageGeneration(_)
             | UpdateKind::Error(_) => i5(empty()),
@@ -512,85 +521,6 @@ impl<'de> Deserialize<'de> for UpdateKind {
         }
 
         stacker::maybe_grow(256 * 1024, 1024 * 1024, || deserializer.deserialize_any(Visitor))
-    }
-}
-
-impl Serialize for UpdateKind {
-    fn serialize<S>(&self, s: S) -> Result<S::Ok, S::Error>
-    where
-        S: Serializer,
-    {
-        let name = "UpdateKind";
-        match self {
-            UpdateKind::Message(v) => s.serialize_newtype_variant(name, 0, "message", v),
-            UpdateKind::GuestMessage(v) => {
-                s.serialize_newtype_variant(name, 24, "guest_message", v)
-            }
-            UpdateKind::EditedMessage(v) => {
-                s.serialize_newtype_variant(name, 1, "edited_message", v)
-            }
-            UpdateKind::ChannelPost(v) => s.serialize_newtype_variant(name, 2, "channel_post", v),
-            UpdateKind::EditedChannelPost(v) => {
-                s.serialize_newtype_variant(name, 3, "edited_channel_post", v)
-            }
-            UpdateKind::BusinessConnection(v) => {
-                s.serialize_newtype_variant(name, 4, "business_connection", v)
-            }
-            UpdateKind::BusinessMessage(v) => {
-                s.serialize_newtype_variant(name, 5, "business_message", v)
-            }
-            UpdateKind::EditedBusinessMessage(v) => {
-                s.serialize_newtype_variant(name, 6, "edited_business_message", v)
-            }
-            UpdateKind::DeletedBusinessMessages(v) => {
-                s.serialize_newtype_variant(name, 7, "deleted_business_messages", v)
-            }
-            UpdateKind::MessageReaction(v) => {
-                s.serialize_newtype_variant(name, 8, "message_reaction", v)
-            }
-            UpdateKind::MessageReactionCount(v) => {
-                s.serialize_newtype_variant(name, 9, "message_reaction_count", v)
-            }
-            UpdateKind::InlineQuery(v) => s.serialize_newtype_variant(name, 10, "inline_query", v),
-            UpdateKind::ChosenInlineResult(v) => {
-                s.serialize_newtype_variant(name, 11, "chosen_inline_result", v)
-            }
-            UpdateKind::CallbackQuery(v) => {
-                s.serialize_newtype_variant(name, 12, "callback_query", v)
-            }
-            UpdateKind::ShippingQuery(v) => {
-                s.serialize_newtype_variant(name, 13, "shipping_query", v)
-            }
-            UpdateKind::PreCheckoutQuery(v) => {
-                s.serialize_newtype_variant(name, 14, "pre_checkout_query", v)
-            }
-            UpdateKind::PurchasedPaidMedia(v) => {
-                s.serialize_newtype_variant(name, 15, "purchased_paid_media", v)
-            }
-            UpdateKind::Poll(v) => s.serialize_newtype_variant(name, 16, "poll", v),
-            UpdateKind::PollAnswer(v) => s.serialize_newtype_variant(name, 17, "poll_answer", v),
-            UpdateKind::MyChatMember(v) => {
-                s.serialize_newtype_variant(name, 18, "my_chat_member", v)
-            }
-            UpdateKind::ChatMember(v) => s.serialize_newtype_variant(name, 19, "chat_member", v),
-            UpdateKind::ChatJoinRequest(v) => {
-                s.serialize_newtype_variant(name, 20, "chat_join_request", v)
-            }
-            UpdateKind::ChatBoost(v) => s.serialize_newtype_variant(name, 21, "chat_boost", v),
-            UpdateKind::RemovedChatBoost(v) => {
-                s.serialize_newtype_variant(name, 22, "removed_chat_boost", v)
-            }
-            UpdateKind::ManagedBot(v) => s.serialize_newtype_variant(name, 23, "managed_bot", v),
-            UpdateKind::Subscription(v) => s.serialize_newtype_variant(name, 25, "subscription", v),
-            UpdateKind::StoppedMessageGeneration(v) => {
-                s.serialize_newtype_variant(name, 26, "stopped_message_generation", v)
-            }
-            UpdateKind::WidgetQuery(v) => s.serialize_newtype_variant(name, 27, "widget_query", v),
-            UpdateKind::SharedWidgetQuery(v) => {
-                s.serialize_newtype_variant(name, 28, "shared_widget_query", v)
-            }
-            UpdateKind::Error(v) => v.serialize(s),
-        }
     }
 }
 

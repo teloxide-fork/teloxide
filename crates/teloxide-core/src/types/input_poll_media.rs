@@ -1,4 +1,4 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::types::{
     InputFile, InputMediaAnimation, InputMediaAudio, InputMediaDocument, InputMediaLink,
@@ -27,7 +27,7 @@ pub enum InputPollMedia {
 /// This object represents media to be sent with a poll option.
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputpolloptionmedia).
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type")]
 #[serde(rename_all = "snake_case")]

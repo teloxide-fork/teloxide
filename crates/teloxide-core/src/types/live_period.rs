@@ -1,6 +1,4 @@
-#![allow(clippy::from_over_into)]
-
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, Serializer};
 
 use crate::types::Seconds;
 
@@ -10,12 +8,10 @@ use crate::types::Seconds;
 #[derive(Clone, Copy)]
 #[derive(Debug, derive_more::Display)]
 #[derive(PartialEq, Eq, PartialOrd, Ord, Hash)]
-#[derive(Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 // Its a wrapper for a wrapper (LivePeriod for Seconds), better to just tell the
 // schemars that its a u32
 #[cfg_attr(test, schemars(with = "u32"))]
-#[serde(untagged)]
 pub enum LivePeriod {
     Timeframe(Seconds),
     Indefinite,
@@ -30,12 +26,18 @@ impl LivePeriod {
         matches!(self, Self::Indefinite)
     }
 
+    const INDEFINITE_WIRE: u32 = i32::MAX as u32;
+
     pub fn from_u32(seconds: u32) -> Self {
-        LivePeriod::Timeframe(Seconds::from_seconds(seconds))
+        if seconds == Self::INDEFINITE_WIRE {
+            Self::Indefinite
+        } else {
+            Self::Timeframe(Seconds::from_seconds(seconds))
+        }
     }
 
     pub fn from_seconds(seconds: Seconds) -> Self {
-        seconds.into()
+        Self::from_u32(seconds.seconds())
     }
 }
 
@@ -61,15 +63,24 @@ impl TryInto<Seconds> for &LivePeriod {
     }
 }
 
-impl Into<LivePeriod> for Seconds {
-    fn into(self) -> LivePeriod {
-        LivePeriod::from_seconds(self)
+impl From<Seconds> for LivePeriod {
+    fn from(seconds: Seconds) -> Self {
+        Self::from_seconds(seconds)
     }
 }
 
-impl Into<LivePeriod> for u32 {
-    fn into(self) -> LivePeriod {
-        LivePeriod::from_u32(self)
+impl From<u32> for LivePeriod {
+    fn from(seconds: u32) -> Self {
+        Self::from_u32(seconds)
+    }
+}
+
+impl Serialize for LivePeriod {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u32(match self {
+            Self::Timeframe(value) => value.seconds(),
+            Self::Indefinite => Self::INDEFINITE_WIRE,
+        })
     }
 }
 
@@ -80,11 +91,7 @@ impl<'de> Deserialize<'de> for LivePeriod {
     {
         let value = u32::deserialize(deserializer)?;
 
-        if value == 0x7FFFFFFF {
-            Ok(LivePeriod::Indefinite)
-        } else {
-            Ok(LivePeriod::Timeframe(Seconds::from_seconds(value)))
-        }
+        Ok(Self::from_u32(value))
     }
 }
 

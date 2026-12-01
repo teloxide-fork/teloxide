@@ -44,6 +44,18 @@ The dispatcher now limits the total number of queued and running updates, includ
 - [**BC**] `ChatId(0)` is no longer classified as a user and `UserId::MIN` is now 1. Use `Option` rather than a zero ID to represent a missing user.
 - [**BC**] The requester passed to `.erase()` or `ErasedRequester::new()` must now be `Send + Sync`. The erased requester can be shared between threads; its individual erased requests are still local.
 
+## 0.19 -> 0.20
+
+### teloxide-core 0.15 -> 0.16
+
+- [**BC**] Construct `TopicId` with an `i64`. Payment amounts and invoice prices/tips use `u64`; signed `StarAmount::amount` uses `i64`.
+- [**BC**] `FileMeta::size` and `LivePhoto::file_size` are `Option<u64>`; check for `None` instead of comparing against `u32::MAX`.
+- [**BC**] Match `EncryptedPassportElementKind::TemporaryRegistration` and handle `Option<PassportFile>` when reading a document's selfie. Stored JSON must include the Bot API `type` discriminator.
+- [**BC**] Add a `MessageKind::Unknown(value)` arm to exhaustive matches. Malformed known message content now fails to deserialize rather than looking empty. When constructing `MediaPaid`, supply its caption fields (`None`, `vec![]`, and `false` if unused).
+- [**BC**] `InputPollOption` now implements `PartialEq`, not `Eq` or `Hash`. Use a separate stable key when storing options in a hash collection.
+- [**BC**] Match `InlineKeyboardButtonKind::Unknown(value)` and `UniqueGiftOrigin::Unknown(name)` to access their preserved payloads.
+- [**BC**] Read `active_usernames` directly from `ChatFullInfo` instead of the supergroup variant.
+
 ## 0.18 -> 0.19
 
 ### teloxide

@@ -29,7 +29,7 @@ pub struct StarTransaction {
     pub id: TelegramTransactionId,
 
     /// Number of Telegram Stars transferred by the transaction.
-    pub amount: u32,
+    pub amount: u64,
 
     /// The number of 1/1000000000 shares of Telegram Stars transferred by the
     /// transaction

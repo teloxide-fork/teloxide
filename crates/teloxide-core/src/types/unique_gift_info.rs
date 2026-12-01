@@ -23,7 +23,7 @@ pub struct UniqueGiftInfo {
 
     /// For gifts bought from other users, the amount of currency paid for the
     /// gift
-    pub last_resale_amount: Option<u32>,
+    pub last_resale_amount: Option<u64>,
 
     /// Unique identifier of the received gift for the bot; only present for
     /// gifts received on behalf of business accounts
@@ -56,7 +56,8 @@ pub struct UniqueGiftInfo {
 /// sold through gift purchase offers
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
+#[serde(from = "String", into = "String")]
+#[cfg_attr(test, schemars(with = "String"))]
 pub enum UniqueGiftOrigin {
     Upgrade,
     Transfer,
@@ -64,9 +65,33 @@ pub enum UniqueGiftOrigin {
     GiftedUpgrade,
     Offer,
     /// An origin unknown to this version of the library.
-    #[serde(other)]
-    #[cfg_attr(test, schemars(skip))]
-    Unknown,
+    Unknown(String),
+}
+
+impl From<String> for UniqueGiftOrigin {
+    fn from(origin: String) -> Self {
+        match origin.as_str() {
+            "upgrade" => Self::Upgrade,
+            "transfer" => Self::Transfer,
+            "resale" => Self::Resale,
+            "gifted_upgrade" => Self::GiftedUpgrade,
+            "offer" => Self::Offer,
+            _ => Self::Unknown(origin),
+        }
+    }
+}
+
+impl From<UniqueGiftOrigin> for String {
+    fn from(origin: UniqueGiftOrigin) -> Self {
+        match origin {
+            UniqueGiftOrigin::Upgrade => "upgrade".into(),
+            UniqueGiftOrigin::Transfer => "transfer".into(),
+            UniqueGiftOrigin::Resale => "resale".into(),
+            UniqueGiftOrigin::GiftedUpgrade => "gifted_upgrade".into(),
+            UniqueGiftOrigin::Offer => "offer".into(),
+            UniqueGiftOrigin::Unknown(origin) => origin,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -142,13 +167,17 @@ mod tests {
                 "symbol":{"name":"symbol","sticker":{"file_id":"id","file_unique_id":"unique","width":1,"height":1,"type":"regular","is_animated":false,"is_video":false,"needs_repainting":false},"rarity_per_mille":1},
                 "backdrop":{"name":"backdrop","colors":{"center_color":0,"edge_color":0,"symbol_color":0,"text_color":0},"rarity_per_mille":1}
             },
-            "origin":"upgrade","text":"A gift","entities":[],"is_private":true
+            "origin":"upgrade","last_resale_currency":"IDR","last_resale_amount":5000000000,
+            "text":"A gift","entities":[],"is_private":true
         }"#;
         let info: UniqueGiftInfo = serde_json::from_str(data).unwrap();
 
         assert_eq!(info.text.as_deref(), Some("A gift"));
         assert_eq!(info.entities, Some(vec![]));
         assert_eq!(info.is_private, Some(true));
-        assert_eq!(serde_json::to_value(info).unwrap()["is_private"], true);
+        assert_eq!(info.last_resale_amount, Some(5_000_000_000));
+        let stored = serde_json::to_value(info).unwrap();
+        assert_eq!(stored["is_private"], true);
+        assert_eq!(stored["last_resale_amount"], 5_000_000_000_u64);
     }
 }

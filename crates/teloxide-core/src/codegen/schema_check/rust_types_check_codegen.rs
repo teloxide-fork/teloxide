@@ -130,6 +130,10 @@ pub enum ApiCheckError {
          [{actual_type:?}]"
     )]
     FieldTyDoesNotMatch { object: String, field: String, raw_type: Kind, actual_type: Kind },
+    #[display("`{field}` field of `{object}` needs a 64-bit integer")]
+    IntegerTooNarrow { object: String, field: String },
+    #[display("`{object}` has no Rust representation for API alternative {kind:?}")]
+    MissingUnionAlternative { object: String, kind: Kind },
     #[display(
         "`{field}` field of object `{object}` has enum {raw_enum:?}, but the actual enum is \
          {actual_enum:?}"
@@ -307,7 +311,28 @@ fn get_type(prop: &Value, initial_object_name: String) -> (bool, Kind) {
 
     let prop_kind = match (prop_type, item_kind) {
         (Some(Type::Integer), None) => {
-            Kind::Integer { default: None, min: None, max: None, enumeration: vec![] }
+            let min = prop.get("minimum").and_then(Value::as_i64).or_else(|| {
+                match prop.get("format").and_then(Value::as_str) {
+                    Some("int8") => Some(i8::MIN.into()),
+                    Some("int16") => Some(i16::MIN.into()),
+                    Some("int32") => Some(i32::MIN.into()),
+                    Some("int64") => Some(i64::MIN),
+                    _ => None,
+                }
+            });
+            let max = prop.get("maximum").and_then(Value::as_i64).or_else(|| {
+                match prop.get("format").and_then(Value::as_str) {
+                    Some("int8") => Some(i8::MAX.into()),
+                    Some("uint8") => Some(u8::MAX.into()),
+                    Some("int16") => Some(i16::MAX.into()),
+                    Some("uint16") => Some(u16::MAX.into()),
+                    Some("int32") => Some(i32::MAX.into()),
+                    Some("uint32") => Some(u32::MAX.into()),
+                    Some("int64" | "uint64") => Some(i64::MAX),
+                    _ => None,
+                }
+            });
+            Kind::Integer { default: None, min, max, enumeration: vec![] }
         }
         (Some(Type::String), None) => Kind::String {
             default: None,
@@ -471,7 +496,14 @@ fn extract_fields_from_references_array(
             .iter()
             .filter(|x| {
                 // The fields have to be required in the first place to retain it
-                x.name == field.name && x.kind == field.kind && field.required && x.required
+                x.name == field.name
+                    && (x.kind == field.kind
+                        || matches!(
+                            (&x.kind.0, &field.kind.0),
+                            (Kind::String { .. }, Kind::String { .. })
+                        ) && x.name == "type")
+                    && field.required
+                    && x.required
             })
             .count();
         if fields_count == array.len() {
@@ -580,11 +612,24 @@ fn extract_fields_from_properties_object(
 // Adds new fields while removing duplicates
 fn extend_fields(fields: &mut Vec<Property>, new_fields: Vec<Property>) {
     for field in new_fields {
-        if fields.iter().any(|x| x.name == field.name) {
-            continue;
+        if let Some(existing) = fields.iter_mut().find(|x| x.name == field.name) {
+            if let (
+                Kind::String { enumeration: left, .. },
+                Kind::String { enumeration: right, .. },
+            ) = (&mut existing.kind.0, field.kind.0)
+            {
+                if left.is_empty() || right.is_empty() {
+                    left.clear(); // An unconstrained alternative accepts any
+                                  // string.
+                } else {
+                    left.extend(right);
+                    left.sort_unstable();
+                    left.dedup();
+                }
+            }
+        } else {
+            fields.push(field);
         }
-
-        fields.push(field);
     }
 }
 
@@ -746,6 +791,20 @@ fn check_struct_field(
     let api_kind = api_field.kind.0.clone();
 
     check_struct_kind(&rust_kind, &api_kind, field_name.clone(), object_name.clone(), errors);
+    if let Kind::Integer { max, .. } = rust_kind {
+        let description = api_field.description.to_ascii_lowercase();
+        let wide = ["52 significant bits", "52 bits", "52-bit", "64-bit integer"]
+            .into_iter()
+            .any(|phrase| description.contains(phrase))
+            || matches!(api_kind, Kind::Integer { max: Some(max), .. } if max > i64::from(u32::MAX))
+            || matches!(api_kind, Kind::Integer { min: Some(min), .. } if min < i64::from(i32::MIN));
+        if wide && max.is_none_or(|max| max <= i64::from(u32::MAX)) {
+            errors.push(ApiCheckError::IntegerTooNarrow {
+                object: object_name.clone(),
+                field: field_name.clone(),
+            });
+        }
+    }
 
     if exceptions.is_field_required_ignored(field_name.clone())
         || exceptions.is_object_field_required_ignored(object_name.clone(), field_name.clone())
@@ -766,7 +825,7 @@ fn check_struct_field(
 }
 
 // Gets all the fields out of the check schema object
-fn get_fields_of_api_object(api_schema: ApiSchema, api_object: Object) -> Vec<Property> {
+fn get_fields_of_api_object(api_schema: &ApiSchema, api_object: &Object) -> Vec<Property> {
     let mut fields = vec![];
 
     match api_object.data.clone() {
@@ -779,12 +838,24 @@ fn get_fields_of_api_object(api_schema: ApiSchema, api_object: Object) -> Vec<Pr
                 if let Kind::Reference { reference } = value.0 {
                     let reference_object =
                         api_schema.objects.iter().find(|x| x.name == reference).unwrap();
-                    let reference_fields =
-                        get_fields_of_api_object(api_schema.clone(), reference_object.clone());
-
+                    let mut reference_fields =
+                        get_fields_of_api_object(api_schema, reference_object);
+                    for field in &mut reference_fields {
+                        if field.name == "type" {
+                            if let Kind::String { default: Some(tag), enumeration, .. } =
+                                &mut field.kind.0
+                            {
+                                if enumeration.is_empty() {
+                                    enumeration.push(tag.clone());
+                                }
+                            }
+                        }
+                    }
                     reference_fields_arrays.push(reference_fields);
                 } else {
-                    unreachable!("anyOf has not a reference");
+                    // Primitive alternatives (for example plain or list RichText)
+                    // do not contribute object fields.
+                    reference_fields_arrays.push(vec![]);
                 }
             }
 
@@ -798,7 +869,11 @@ fn get_fields_of_api_object(api_schema: ApiSchema, api_object: Object) -> Vec<Pr
                     if !(reference_fields_arrays_clone.iter().all(|x| {
                         x.iter().any(|y| {
                             y.name == reference_field.name
-                                && y.kind == reference_field.kind
+                                && (y.kind == reference_field.kind
+                                    || matches!(
+                                        (&y.kind.0, &reference_field.kind.0),
+                                        (Kind::String { .. }, Kind::String { .. })
+                                    ) && y.name == "type")
                                 && y.required
                         })
                     })) {
@@ -827,8 +902,7 @@ pub fn check_object(
     let official_types: Vec<String> = api_schema.objects.iter().map(|x| x.name.clone()).collect();
     let initial_object_name = rust_object.get("title").unwrap().as_str().unwrap().to_owned();
 
-    let api_objects = api_schema.objects.clone();
-    let api_object = api_objects.iter().find(|x| x.name == api_object_name).unwrap();
+    let api_object = api_schema.objects.iter().find(|x| x.name == api_object_name).unwrap();
 
     let empty_object = Value::Object(serde_json::Map::new());
     let references = rust_object.get("$defs").unwrap_or(&empty_object);
@@ -842,7 +916,33 @@ pub fn check_object(
         exceptions,
     );
 
-    let api_fields = get_fields_of_api_object(api_schema, api_object.clone());
+    if let ObjectData::AnyOf { any_of } = &api_object.data {
+        let mut rust_alternatives = Vec::new();
+        for alternative in rust_object
+            .get("anyOf")
+            .or_else(|| rust_object.get("oneOf"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if !matches!(alternative.get("type").and_then(Value::as_str), Some("object"))
+                && alternative.get("type").is_some()
+            {
+                rust_alternatives.push(get_type(alternative, initial_object_name.clone()).1);
+            }
+        }
+        for KindWrapper(kind) in any_of {
+            if !matches!(kind, Kind::Reference { .. })
+                && !rust_alternatives.iter().any(|rust| kinds_compatible(rust, kind))
+            {
+                errors.push(ApiCheckError::MissingUnionAlternative {
+                    object: initial_object_name.clone(),
+                    kind: kind.clone(),
+                });
+            }
+        }
+    }
+    let api_fields = get_fields_of_api_object(&api_schema, api_object);
 
     for api_field in api_fields {
         if let Some(rust_field) = rust_fields.iter().find(|x| x.name == api_field.name) {
@@ -870,10 +970,7 @@ pub fn check_object(
 #[allow(dead_code)]
 mod tests {
     use super::*;
-    use crate::{
-        codegen::{ensure_file_contents, project_root, reformat},
-        types::Message,
-    };
+    use crate::codegen::{ensure_file_contents, project_root, reformat};
     use schemars::schema_for;
 
     #[derive(schemars::JsonSchema)]
@@ -989,96 +1086,79 @@ mod tests {
         assert!(matches!(errors.as_slice(), [ApiCheckError::FieldTyDoesNotMatch { .. }]));
     }
 
-    // Purely for manual testing
     #[test]
-    fn test_rust_object_types() {
-        let api_schema = get_api_schema();
-
-        // Fields that are usually problematic are better to skip completely
-        let exceptions = Exceptions::new(vec![
-            Exception::ExpandTelegramReference { reference: "InputFile".to_owned() },
-            Exception::IgnoreObjectField {
-                object: "ChatMember".to_owned(),
-                field_name: "status".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "MessageReactionUpdated".to_owned(),
-                field_name: "user".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "MessageReactionUpdated".to_owned(),
-                field_name: "actor_chat".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "PollAnswer".to_owned(),
-                field_name: "user".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "PollAnswer".to_owned(),
-                field_name: "voter_chat".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "InaccessibleMessage".to_owned(),
-                field_name: "date".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "File".to_owned(),
-                field_name: "file_path".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "InputSticker".to_owned(),
-                field_name: "keywords".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "TextQuote".to_owned(),
-                field_name: "entities".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "KeyboardMarkup".to_owned(),
-                field_name: "input_field_placeholder".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "KeyboardButtonRequestUsers".to_owned(),
-                field_name: "max_quantity".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "SuccessfulPayment".to_owned(),
-                field_name: "order_info".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "PreCheckoutQuery".to_owned(),
-                field_name: "order_info".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredObjectName {
-                object: "MaybeInaccessibleMessage".to_owned(),
-                field_name: "date".to_owned(),
-            },
-            Exception::IgnoreFieldRequiredName { field_name: "file_size".to_owned() },
-            Exception::IgnoreFieldName { field_name: "source".to_owned() },
-            Exception::IgnoreFieldName { field_name: "sticker_type".to_owned() },
-            Exception::IgnoreFieldName { field_name: "transaction_type".to_owned() },
-            Exception::IgnoreFieldName { field_name: "type".to_owned() },
-        ]);
+    fn detects_narrow_wrapper_and_checks_wide_topic_id() {
+        #[derive(schemars::JsonSchema)]
+        struct NarrowId(i32);
+        #[derive(schemars::JsonSchema)]
+        struct NarrowTopic {
+            topic_id: NarrowId,
+            user: Option<crate::types::User>,
+        }
 
         let mut errors = vec![];
-
+        let exceptions = Exceptions::new(vec![]);
         check_object(
-            api_schema.clone(),
-            schema_for!(Message),
-            "Message".to_owned(),
+            get_api_schema(),
+            schema_for!(NarrowTopic),
+            "DirectMessagesTopic".into(),
             &mut errors,
             &exceptions,
         );
+        assert!(matches!(errors.as_slice(), [ApiCheckError::IntegerTooNarrow { .. }]));
+        errors.clear();
+        check_object(
+            get_api_schema(),
+            schema_for!(crate::types::DirectMessagesTopic),
+            "DirectMessagesTopic".into(),
+            &mut errors,
+            &exceptions,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+    }
 
-        if !errors.is_empty() {
-            let mut errors_string = String::new();
-            for (i, error) in errors.iter().enumerate() {
-                errors_string = format!("{errors_string}\n\n{}. {error}", i + 1);
+    #[test]
+    fn checks_string_and_recursive_array_rich_text_alternatives() {
+        let mut api = get_api_schema();
+        let object = api.objects.iter_mut().find(|object| object.name == "RichText").unwrap();
+        let ObjectData::AnyOf { any_of } = &mut object.data else {
+            panic!("RichText is not a union")
+        };
+        let extra: Vec<KindWrapper> = serde_json::from_value(serde_json::json!([
+            {"type":"string","enumeration":[]},
+            {"type":"array","array":{"type":"reference","reference":"RichText"}}
+        ]))
+        .unwrap();
+        for kind in extra {
+            if !any_of.contains(&kind) {
+                any_of.push(kind);
             }
-            panic!(
-                "custom_v2.json does not match the rust types. The errors are:\n\n{errors_string}",
-            );
         }
+
+        let exceptions = Exceptions::new(vec![]);
+        let mut errors = vec![];
+        check_object(
+            api.clone(),
+            schema_for!(crate::types::RichText),
+            "RichText".into(),
+            &mut errors,
+            &exceptions,
+        );
+        assert!(errors.is_empty(), "{errors:?}");
+        check_object(
+            api,
+            schema_for!(crate::types::RichTextKind),
+            "RichText".into(),
+            &mut errors,
+            &exceptions,
+        );
+        assert_eq!(
+            errors
+                .iter()
+                .filter(|error| matches!(error, ApiCheckError::MissingUnionAlternative { .. }))
+                .count(),
+            2
+        );
     }
 
     #[test]
@@ -1090,8 +1170,6 @@ mod tests {
         // These are exceptions that apply to the types and objects
         // Fields that are usually problematic are better to skip completely
         let mut exceptions = Exceptions::new(vec![
-            // The `type` fields is usually a serde tag, and its messy
-            Exception::IgnoreFieldName { field_name: "type".to_owned() },
             Exception::IgnoreFieldName { field_name: "transaction_type".to_owned() },
             Exception::IgnoreFieldName { field_name: "sticker_type".to_owned() },
             Exception::IgnoreFieldName { field_name: "source".to_owned() },
@@ -1099,12 +1177,10 @@ mod tests {
 
         // Fields that usually have something different with Option<>
         exceptions.extend(vec![
-            // file_size has a fallback
-            Exception::IgnoreFieldRequiredName { field_name: "file_size".to_owned() },
-            // It doesn't exist in InaccessibleMessage because its always 0
+            // Passport reuses FileMeta, which tolerates omitted file sizes.
             Exception::IgnoreFieldRequiredObjectName {
-                object: "MaybeInaccessibleMessage".to_owned(),
-                field_name: "date".to_owned(),
+                object: "PassportFile".to_owned(),
+                field_name: "file_size".to_owned(),
             },
             // They have a default
             Exception::IgnoreFieldRequiredObjectName {
@@ -1139,29 +1215,6 @@ mod tests {
 
         // Some fields in objects need to be ignored
         exceptions.extend(vec![
-            // Date is always 0, so we omit it
-            Exception::IgnoreObjectField {
-                object: "InaccessibleMessage".to_owned(),
-                field_name: "date".to_owned(),
-            },
-            // It has custom deser
-            Exception::IgnoreObjectField {
-                object: "PollAnswer".to_owned(),
-                field_name: "voter_chat".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "PollAnswer".to_owned(),
-                field_name: "user".to_owned(),
-            },
-            // Also a custom deser
-            Exception::IgnoreObjectField {
-                object: "MessageReactionUpdated".to_owned(),
-                field_name: "actor_chat".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "MessageReactionUpdated".to_owned(),
-                field_name: "user".to_owned(),
-            },
             // Its a tag
             Exception::IgnoreObjectField {
                 object: "ChatMember".to_owned(),
@@ -1175,8 +1228,6 @@ mod tests {
 
         // These are exceptions that apply to codegen
         let mut objects_exceptions = Exceptions::new(vec![
-            // Update has custom serialization, and it probably won't be wrong any time soon
-            Exception::RemoveObjectFromChecking { object: "Update".to_owned() },
             // They are in a single struct
             Exception::RemoveObjectFromChecking { object: "MessageOriginUser".to_owned() },
             Exception::RemoveObjectFromChecking { object: "MessageOriginHiddenUser".to_owned() },
@@ -1285,13 +1336,42 @@ mod tests {
             },
         ]);
 
+        let api_schema = get_api_schema();
+        let tagged_members = api_schema
+            .objects
+            .iter()
+            .filter_map(|object| match &object.data {
+                ObjectData::AnyOf { any_of } => Some(any_of),
+                _ => None,
+            })
+            .flatten()
+            .filter_map(|kind| match &kind.0 {
+                Kind::Reference { reference } => Some(reference.as_str()),
+                _ => None,
+            })
+            .collect::<std::collections::HashSet<_>>();
+        for object in &api_schema.objects {
+            if tagged_members.contains(object.name.as_str()) || object.name == "InputMediaVoiceNote"
+            {
+                if let ObjectData::Properties { properties } = &object.data {
+                    if properties.iter().any(|field| {
+                        field.name == "type"
+                            && matches!(field.kind.0, Kind::String { default: Some(_), .. })
+                    }) {
+                        exceptions.extend(vec![Exception::IgnoreObjectField {
+                            object: object.name.clone(),
+                            field_name: "type".into(),
+                        }]);
+                    }
+                }
+            }
+        }
+
         let mut string_exceptions = String::new();
 
         for exception in exceptions.exceptions {
             string_exceptions = format!("{}, {string_exceptions}", exception.to_eval_rust());
         }
-
-        let api_schema = get_api_schema();
 
         let mut string_check_objects = String::new();
         for object in api_schema.objects {
