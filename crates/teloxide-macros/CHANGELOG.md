@@ -8,6 +8,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - [**BC**] The minimum supported Rust version is now 1.94.
 
+### Fixed
+
+- `BotCommands::bot_commands()` strips parsing prefixes, omits invalid registration names, trims descriptions to at most 256 characters, and uses the name (or `Run NAME` for short names) when a description has fewer than three characters. Parsing and help output are unchanged [**BC**].
+
 ## 0.11.0 - 2026-10-10
 
 ### Fixed

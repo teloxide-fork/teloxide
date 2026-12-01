@@ -33,11 +33,24 @@ pub enum AllowedUpdate {
     StoppedMessageGeneration,
     WidgetQuery,
     SharedWidgetQuery,
+    Subscription,
 }
 
 #[cfg(test)]
 mod tests {
     use super::AllowedUpdate;
+
+    #[test]
+    fn subscription_wire_name() {
+        assert_eq!(
+            serde_json::to_string(&AllowedUpdate::Subscription).unwrap(),
+            "\"subscription\""
+        );
+        assert_eq!(
+            serde_json::from_str::<AllowedUpdate>("\"subscription\"").unwrap(),
+            AllowedUpdate::Subscription
+        );
+    }
 
     #[test]
     fn serializes_stopped_message_generation() {

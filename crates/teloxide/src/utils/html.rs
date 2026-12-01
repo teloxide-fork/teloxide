@@ -70,7 +70,12 @@ pub fn strike(s: &str) -> String {
 #[must_use = "This function returns a new string, rather than mutating the argument, so calling it \
               without using its output does nothing useful"]
 pub fn link(url: &str, text: &str) -> String {
-    format!("<a href=\"{}\">{}</a>", escape(url), escape(text))
+    let mut result = String::from("<a href=\"");
+    push_escaped_attr(url, &mut result);
+    result.push_str("\">");
+    result.push_str(&escape(text));
+    result.push_str("</a>");
+    result
 }
 
 /// Builds an inline user mention link with an anchor.
@@ -91,15 +96,16 @@ pub fn code_block(code: &str) -> String {
 
 /// Formats the code block with a specific language syntax.
 ///
-/// Escapes HTML characters inside the block.
+/// Escapes HTML characters inside the block and the language attribute.
 #[must_use = "This function returns a new string, rather than mutating the argument, so calling it \
               without using its output does nothing useful"]
 pub fn code_block_with_lang(code: &str, lang: &str) -> String {
-    format!(
-        "<pre><code class=\"language-{}\">{}</code></pre>",
-        escape(lang).replace('"', "&quot;"),
-        escape(code)
-    )
+    let mut result = String::from("<pre><code class=\"language-");
+    push_escaped_attr(lang, &mut result);
+    result.push_str("\">");
+    result.push_str(&escape(code));
+    result.push_str("</code></pre>");
+    result
 }
 
 /// Formats the string as an inline code.
@@ -121,15 +127,31 @@ pub fn code_inline(s: &str) -> String {
 #[must_use = "This function returns a new string, rather than mutating the argument, so calling it \
               without using its output does nothing useful"]
 pub fn escape(s: &str) -> String {
-    s.chars().fold(String::with_capacity(s.len()), |mut s, c| {
-        match c {
-            '&' => s.push_str("&amp;"),
-            '<' => s.push_str("&lt;"),
-            '>' => s.push_str("&gt;"),
-            c => s.push(c),
+    let mut result = String::with_capacity(s.len());
+    for ch in s.chars() {
+        push_escaped_char(ch, &mut result);
+    }
+    result
+}
+
+pub(super) fn push_escaped_char(ch: char, buf: &mut String) {
+    match ch {
+        '&' => buf.push_str("&amp;"),
+        '<' => buf.push_str("&lt;"),
+        '>' => buf.push_str("&gt;"),
+        ch => buf.push(ch),
+    }
+}
+
+/// Escapes a value in a double-quoted attribute, not in a text node.
+pub(super) fn push_escaped_attr(value: &str, buf: &mut String) {
+    for ch in value.chars() {
+        if ch == '"' {
+            buf.push_str("&quot;");
+        } else {
+            push_escaped_char(ch, buf);
         }
-        s
-    })
+    }
 }
 
 #[must_use = "This function returns a new string, rather than mutating the argument, so calling it \
@@ -178,6 +200,10 @@ mod tests {
         assert_eq!(
             link("https://www.google.com/?q=foo&l=ru", "<google>"),
             "<a href=\"https://www.google.com/?q=foo&amp;l=ru\">&lt;google&gt;</a>",
+        );
+        assert_eq!(
+            link("https://example.org/?q=\"a\"", "\"anchor\""),
+            "<a href=\"https://example.org/?q=&quot;a&quot;\">\"anchor\"</a>"
         );
     }
 

@@ -33,6 +33,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Preserve the business connection in message helpers for Telegram methods that accept it.
 - Stop Star transaction pagination on an empty page, advance by actual page length, and yield request errors instead of swallowing them. [**BC**]
 
+### Added
+
+- Support routing subscription updates via `Update::filter_subscription()` and requesting them with `AllowedUpdate::Subscription` [**BC**].
+
+### Fixed
+
+- Preserve dependency requirements and outcomes when wrapping a dispatcher handler in a tracing span [**BC**].
+- Escape plain text when rendering as HTML or MarkdownV2 [**BC**], escape HTML attributes, and preserve MarkdownV2 blockquote line breaks with emoji.
+- Return Bot API-compatible names and descriptions from derived `BotCommands::bot_commands()` [**BC**].
+- Require the command sender to have moderation rights before running kick, ban, or mute in the `admin` example.
+- Declare the `ctrlc_handler` feature requirement for the `chat_member_updates`, `middlewares_fallible`, and `db_remember` examples.
+
 ## 0.19.1 - 2026-12-01
 
 ### Changed

@@ -91,6 +91,29 @@ impl Command {
         self.description.as_ref().map(|(d, ..)| &**d)
     }
 
+    /// The Bot API registration name excludes the local parsing prefix.
+    pub fn registration(&self) -> Option<(&str, String)> {
+        let name = self.name.as_str();
+        if !self.description_is_enabled()
+            || !(1..=32).contains(&name.len())
+            || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+        {
+            return None;
+        }
+
+        let description = self.description().unwrap_or_default().trim();
+        // Keep commands without help text usable; short names need a longer
+        // fallback to meet the Bot API's description length requirement.
+        let description = if description.chars().take(3).count() >= 3 {
+            description.chars().take(256).collect()
+        } else if name.len() >= 3 {
+            name.to_owned()
+        } else {
+            format!("Run {name}")
+        };
+        Some((name, description))
+    }
+
     pub fn contains_doc_comment(&self) -> bool {
         self.description.as_ref().map(|(_, is_doc, ..)| *is_doc).unwrap_or(false)
     }

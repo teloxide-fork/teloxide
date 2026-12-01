@@ -21,6 +21,11 @@ The dispatcher now limits the total number of queued and running updates, includ
 - [**BC**] SQLite and PostgreSQL automatically migrate the legacy `teloxide_dialogues` table on open, keeping existing rows under the ordinary-chat key. The PostgreSQL role must be able to alter that table. Stop older bot versions before migrating because they cannot use the new schema. Redis leaves numeric ordinary-chat keys untouched and uses `teloxide:dialogue:business:<chat_id>:<connection_id>` for business dialogues; reserve that namespace. Legacy state previously shared by ordinary and business chats cannot be automatically attributed to a specific connection; if you know the owner, copy it to the corresponding business key before serving business updates.
 - [**BC**] `iter_star_transactions()` yields `Result<StarTransaction, Requester::Err>`. Use `TryStreamExt` (e.g. `try_collect`), or handle each yielded error explicitly. The stream ends after its first request error or an empty page.
 
+- Handle the new `AllowedUpdate::Subscription` variant in exhaustive matches [**BC**]. Use `Update::filter_subscription()` to handle `BotSubscriptionUpdated` events.
+- Tracing wrappers preserve the wrapped handler's dependency signature. Supply the handler's and the span function's required dependencies when constructing the dispatcher [**BC**].
+- `Renderer::as_html()` and `Renderer::as_markdown()` escape literal text even without formatting entities. Pass raw text and avoid escaping the returned markup again [**BC**].
+- Derived `BotCommands::bot_commands()` now returns unprefixed names and omits names Telegram cannot register. Descriptions are trimmed and capped at 256 characters; missing or shorter-than-three-character descriptions fall back to the command name (or `Run NAME` for short names). Use the existing prefix for custom parsing; Telegram's menu still sends `/` commands [**BC**].
+
 ## 0.18 -> 0.19
 
 ### teloxide

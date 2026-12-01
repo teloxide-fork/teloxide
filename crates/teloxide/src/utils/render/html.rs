@@ -1,5 +1,7 @@
 use std::fmt::Write;
 
+use crate::utils::html::{push_escaped_attr, push_escaped_char};
+
 use super::{ComplexTag, Kind, NewLineRepeatedTag, Place, SimpleTag, Tag, TagWriter};
 
 pub static HTML: TagWriter = TagWriter {
@@ -17,7 +19,7 @@ pub static HTML: TagWriter = TagWriter {
     text_mention: ComplexTag::new("<a href=\"tg://user?id=", "\">", "</a>"),
     custom_emoji: ComplexTag::new("<tg-emoji emoji-id=\"", "\">", "</tg-emoji>"),
     write_tag_fn: write_tag,
-    write_char_fn: write_char,
+    write_char_fn: push_escaped_char,
 };
 
 fn write_tag(tag: &Tag, buf: &mut String) {
@@ -40,16 +42,14 @@ fn write_tag(tag: &Tag, buf: &mut String) {
         Kind::Code => buf.push_str(HTML.code.get_tag(tag.place)),
         Kind::Pre(lang) => match tag.place {
             Place::Start => match lang {
-                Some(lang) => write!(buf, "{}{}{}", HTML.pre.start, lang, HTML.pre.middle).unwrap(),
+                Some(lang) => write_attribute_tag(buf, &HTML.pre, lang),
                 None => buf.push_str(HTML.pre_no_lang.start),
             },
             Place::MidNewLine => unreachable!(),
             Place::End => buf.push_str(lang.map_or(HTML.pre_no_lang.end, |_| HTML.pre.end)),
         },
         Kind::TextLink(url) => match tag.place {
-            Place::Start => {
-                write!(buf, "{}{}{}", HTML.text_link.start, url, HTML.text_link.middle).unwrap()
-            }
+            Place::Start => write_attribute_tag(buf, &HTML.text_link, url),
             Place::MidNewLine => unreachable!(),
             Place::End => buf.push_str(HTML.text_link.end),
         },
@@ -62,23 +62,15 @@ fn write_tag(tag: &Tag, buf: &mut String) {
             Place::End => buf.push_str(HTML.text_mention.end),
         },
         Kind::CustomEmoji(custom_emoji_id) => match tag.place {
-            Place::Start => write!(
-                buf,
-                "{}{}{}",
-                HTML.custom_emoji.start, custom_emoji_id, HTML.custom_emoji.middle
-            )
-            .unwrap(),
+            Place::Start => write_attribute_tag(buf, &HTML.custom_emoji, &custom_emoji_id.0),
             Place::MidNewLine => unreachable!(),
             Place::End => buf.push_str(HTML.custom_emoji.end),
         },
     }
 }
 
-fn write_char(ch: char, buf: &mut String) {
-    match ch {
-        '&' => buf.push_str("&amp;"),
-        '<' => buf.push_str("&lt;"),
-        '>' => buf.push_str("&gt;"),
-        c => buf.push(c),
-    }
+fn write_attribute_tag(buf: &mut String, tag: &ComplexTag, value: &str) {
+    buf.push_str(tag.start);
+    push_escaped_attr(value, buf);
+    buf.push_str(tag.middle);
 }

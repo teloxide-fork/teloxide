@@ -76,15 +76,14 @@ impl<'a> Renderer<'a> {
             tags.push(Tag::start(kind.clone(), entity.offset, index));
 
             if matches!(kind, Kind::Blockquote | Kind::ExpandableBlockquote) {
-                let new_lines_indexes: Vec<usize> = text
-                    .chars()
+                let new_lines = text
+                    .encode_utf16()
                     .skip(entity.offset)
                     .take(entity.length)
                     .enumerate()
-                    .filter_map(|(idx, c)| (c == '\n').then_some(idx))
-                    .collect();
+                    .filter_map(|(idx, unit)| (unit == u16::from(b'\n')).then_some(idx));
 
-                for new_line_index in new_lines_indexes.iter() {
+                for new_line_index in new_lines {
                     tags.push(Tag::mid_new_line(
                         kind.clone(),
                         entity.offset + new_line_index + 1,
@@ -106,14 +105,8 @@ impl<'a> Renderer<'a> {
     /// This method iterates through the text and the associated position tags
     /// and writes the text with the appropriate tags to a buffer, which is then
     /// returned as a `String`.
-    ///
-    /// If input have no tags we just return the original text as-is.
     #[must_use]
     fn format(&self, writer: &TagWriter) -> String {
-        if self.tags.is_empty() {
-            return self.text.to_owned();
-        }
-
         let mut buffer =
             String::with_capacity(self.text.len() + writer.get_extra_size_for_tags(&self.tags));
         let mut tags = self.tags.iter();
@@ -172,6 +165,49 @@ impl<'a> Renderer<'a> {
 #[cfg(test)]
 mod test {
     use super::*;
+
+    #[test]
+    fn escapes_literal_text_even_without_formatting_tags() {
+        let text = "😀 <b> & _!";
+        let ignored_entity = [MessageEntity { kind: MEK::Url, offset: 3, length: 3 }];
+        for entities in [&[][..], &ignored_entity[..]] {
+            let renderer = Renderer::new(text, entities);
+            assert_eq!(renderer.as_html(), "😀 &lt;b&gt; &amp; _!");
+            assert_eq!(renderer.as_markdown(), r"😀 <b\> & \_\!");
+        }
+    }
+
+    #[test]
+    fn markdown_blockquote_line_breaks_use_utf16_offsets() {
+        let text = "😀\n💬 one\n💡 two";
+        let quote = [MessageEntity { kind: MEK::Blockquote, offset: 3, length: 13 }];
+        assert_eq!(Renderer::new(text, &quote).as_markdown(), "😀\n**>💬 one\n>💡 two");
+    }
+
+    #[test]
+    fn renderer_escapes_html_attributes() {
+        let entities = [
+            MessageEntity {
+                kind: MEK::TextLink {
+                    url: reqwest::Url::parse("https://example.org/?a=1&b=2").unwrap(),
+                },
+                offset: 0,
+                length: 1,
+            },
+            MessageEntity {
+                kind: MEK::Pre { language: Some("x\"&<>".to_owned()) },
+                offset: 1,
+                length: 1,
+            },
+        ];
+        assert_eq!(
+            Renderer::new("a<", &entities).as_html(),
+            concat!(
+                "<a href=\"https://example.org/?a=1&amp;b=2\">a</a>",
+                "<pre><code class=\"language-x&quot;&amp;&lt;&gt;\">&lt;</code></pre>"
+            )
+        );
+    }
 
     #[test]
     fn test_render_simple() {
