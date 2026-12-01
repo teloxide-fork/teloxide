@@ -9,19 +9,17 @@
 
 ## Reporting bugs, questions, feature requests and adding new features
 
-To report a bug or suggest new functionality, go to the [issues](https://github.com/teloxide-fork/teloxide/issues). Try to make MRE (**M**inimal **R**eproducible **E**xample) and specify your `teloxide` version to let others help you.
+This fork does not use GitHub Issues or Discussions. Open a [pull request](https://github.com/teloxide-fork/teloxide/pulls) to propose a bug fix or a feature. For a bug fix, include your `teloxide-fork` version and a minimal reproducible example.
 
-If you want to ask a question, you can either
-- open a new [GitHub discussion](https://github.com/teloxide-fork/teloxide/discussions), or
-- write to our Telegram group ([ENG](https://t.me/teloxide), [RU](https://t.me/teloxide_ru)).
-
-If you want to contribute a new feature or a TBA update, you should contact other developers in the [teloxide_dev](https://t.me/teloxide_dev) chat, or in the github issues. What you want to do may already be in the works, or we may not want to support your feature in the future. 
+For general teloxide questions, use the community Telegram groups ([ENG](https://t.me/teloxide), [RU](https://t.me/teloxide_ru)). For a larger feature or a Telegram Bot API update, check open pull requests and consider discussing it with other developers in the [teloxide_dev](https://t.me/teloxide_dev) chat first.
 
 ## Code
 
 ### Style guide
 
 Before writing code, please read [our code style](./CODE_STYLE.md).
+
+When editing the repository's `README.md`, update `crates/teloxide/README.md` to match. Cargo packages that copy and uses it for the nightly README doctests.
 
 ### Git
 
@@ -33,20 +31,11 @@ When your changes are ready, you can open a new GitHub pull request.
 
 ### Pull Requests
 
-If your pull request fixes/resolves an existing [GitHub issue], please specify so in the PR description. For example:
-
-> Fixes #991.
-
-You can learn more about [using keywords in issues and pull requests] in the GitHub documentation.
-
 If your pull request suggests new functionality or new changes, please explain your point of view and all the necessary details (pros, cons, why you chose the design you chose, your use cases, etc.)
 
 In general, try to make PR title/description as clear as possible, as they are the primary ways of communicating your intent to the reviewer.
 
 If your PR introduces breaking changes, mark them with `[**BC**]` in the changelog and update [MIGRATION_GUIDE.md](MIGRATION_GUIDE.md).
-
-[GitHub issue]: https://github.com/teloxide-fork/teloxide/issues
-[using keywords in issues and pull requests]: https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/using-keywords-in-issues-and-pull-requests
 
 ### Merge conflicts
 
@@ -95,26 +84,21 @@ devpod up https://github.com/teloxide-fork/teloxide
 
 ### Testing
 
-When you open a PR, it will be tested in the CI. We recommend you test the PR before opening it:
+When you open a PR, it will be tested in CI. To run the same build and test matrix locally, install the nightly pinned in `rust-toolchain.toml` (with rustfmt and clippy), plus stable, beta, Rust 1.94.0, and `cargo +stable install cargo-audit --version 0.22.2 --locked`. The integration tests need separate Redis instances on ports 7777–7779 and the local PostgreSQL role and databases from [the CI workflow](.github/workflows/ci.yml).
 
 ```shell
 just ci
 ```
 
-Or manually, if you don't have `just` tool:
+Or run individual steps from the workflow manually. For example, the nightly checks are:
 
 ```shell
-# Formatting (use `-- --check` if you only want to check)
-cargo fmt --all
-
-# Run linter (compiles code too)
-cargo clippy --all-targets --features "full nightly"
-
-# Running tests
-cargo test --features "full nightly"
-
-# Documentation (use --open if you want to open it in a browser)
-# (note the -s, `docs` is an alias to pass some additional flags to `rustdoc`)
+export RUSTFLAGS="--cfg CI_REDIS --cfg CI_POSTGRES -Dwarnings"
+export RUSTDOCFLAGS="--cfg docsrs -Dwarnings"
+cargo fmt --all -- --check
+cargo clippy --workspace --locked --all-targets --features "full,nightly"
+cargo test --workspace --locked --tests --features "full,nightly"
+cargo test --workspace --locked --doc --features "full,nightly"
 cargo docs
 ```
 
@@ -409,7 +393,7 @@ That's the basics, for more info about .ron file look at the other methods or as
 
 #### Step 2:
 
-Run `cargo test --features "full nightly"` or `just test`. This will trigger the codegen scripts, and .ron will be converted to code!
+Run `cargo test --workspace --locked --tests --features "full,nightly"` or `just test`. This will trigger the codegen scripts, and .ron will be converted to code!
 
 #### Step 3:
 
