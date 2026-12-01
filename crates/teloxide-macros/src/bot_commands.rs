@@ -43,9 +43,7 @@ pub(crate) fn bot_commands_impl(input: DeriveInput) -> Result<TokenStream> {
 }
 
 fn impl_commands(infos: &[Command]) -> proc_macro2::TokenStream {
-    let commands = infos.iter().filter(|command| command.description_is_enabled()).map(|command| {
-        let c = command.get_prefixed_command();
-        let d = command.description().unwrap_or_default();
+    let commands = infos.iter().filter_map(Command::registration).map(|(c, d)| {
         quote! { BotCommand::new(#c,#d) }
     });
 
