@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+## 0.20.0 - 2026-12-01
+
 ### Added
 
 - Support routing subscription updates via `Update::filter_subscription()` and requesting them with `AllowedUpdate::Subscription` [**BC**].
