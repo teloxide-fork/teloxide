@@ -1,6 +1,6 @@
 //! Possible error types.
 
-use std::{io, sync::Arc};
+use std::{fmt, io, sync::Arc};
 
 use thiserror::Error;
 
@@ -34,18 +34,65 @@ pub enum RequestError {
     /// description of the error.
     ///
     /// [open an issue]: https://github.com/teloxide/teloxide/issues/new
-    #[error("An error while parsing JSON: {source} (raw: {raw:?})")]
-    InvalidJson {
-        #[source]
-        source: Arc<serde_json::Error>,
-        /// The raw string JSON that couldn't been parsed
-        raw: Box<str>,
-    },
+    #[error(transparent)]
+    InvalidJson(InvalidJson),
+
+    /// The throttling worker stopped before sending the request.
+    #[error("The throttle worker stopped")]
+    ThrottleWorkerStopped,
+
+    /// The global or per-chat throttling queue could not admit the request.
+    #[error("The throttle queue is full")]
+    ThrottleQueueFull,
 
     /// Occurs when trying to send a file to Telegram.
     #[error("An I/O error: {0}")]
     Io(#[from] Arc<io::Error>),
 }
+
+/// A JSON response that could not be deserialized.
+#[derive(Clone)]
+pub struct InvalidJson {
+    line: usize,
+    column: usize,
+    raw_preview: Arc<str>,
+}
+
+impl InvalidJson {
+    pub(crate) fn new(source: serde_json::Error, mut raw: String) -> Self {
+        const MAX_BYTES: usize = 1024;
+        let mut end = raw.len().min(MAX_BYTES);
+        while !raw.is_char_boundary(end) {
+            end -= 1;
+        }
+        raw.truncate(end);
+        Self { line: source.line(), column: source.column(), raw_preview: raw.into() }
+    }
+
+    /// Returns up to the first 1024 bytes of the raw response, at a UTF-8
+    /// boundary. This data can contain secrets and should not be logged
+    /// indiscriminately.
+    #[must_use]
+    pub fn raw_preview(&self) -> &str {
+        &self.raw_preview
+    }
+}
+
+impl fmt::Display for InvalidJson {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "An error while parsing JSON at line {} column {}", self.line, self.column)
+    }
+}
+
+impl fmt::Debug for InvalidJson {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        fmt::Display::fmt(self, f)
+    }
+}
+
+// A serde error can itself contain data from the response; do not expose it in
+// the error chain traversed by loggers.
+impl std::error::Error for InvalidJson {}
 
 /// An error caused by downloading a file.
 #[derive(Debug, Error, Clone)]
@@ -63,6 +110,13 @@ pub enum DownloadError {
 pub trait AsResponseParameters {
     fn response_parameters(&self) -> Option<ResponseParameters>;
 
+    /// Whether Telegram explicitly refused the request, rather than its outcome
+    /// being unknown. Custom requester errors can override the conservative
+    /// default.
+    fn is_api_refusal(&self) -> bool {
+        false
+    }
+
     fn retry_after(&self) -> Option<Seconds> {
         self.response_parameters().and_then(|rp| match rp {
             ResponseParameters::RetryAfter(n) => Some(n),
@@ -79,6 +133,10 @@ pub trait AsResponseParameters {
 }
 
 impl AsResponseParameters for crate::RequestError {
+    fn is_api_refusal(&self) -> bool {
+        matches!(self, Self::Api(_) | Self::MigrateToChatId(_) | Self::RetryAfter(_))
+    }
+
     fn response_parameters(&self) -> Option<ResponseParameters> {
         match *self {
             Self::RetryAfter(n) => Some(ResponseParameters::RetryAfter(n)),
@@ -802,53 +860,9 @@ impl From<reqwest::Error> for RequestError {
     }
 }
 
-/// Replaces token in the url in the error with `token:redacted` string.
-pub(crate) fn hide_token(mut error: reqwest::Error) -> reqwest::Error {
-    let url = match error.url_mut() {
-        Some(url) => url,
-        None => return error,
-    };
-
-    if let Some(mut segments) = url.path_segments() {
-        // Usually the url looks like "bot<token>/..." or "file/bot<token>/...".
-        let (beginning, segment) = match segments.next() {
-            Some("file") => ("file/", segments.next()),
-            segment => ("", segment),
-        };
-
-        if let Some(token) = segment.and_then(|s| s.strip_prefix("bot")) {
-            // make sure that what we are about to delete looks like a bot token
-            if let Some((id, secret)) = token.split_once(':') {
-                // The part before the : in the token is the id of the bot.
-                let id_character = |c: char| c.is_ascii_digit();
-
-                // The part after the : in the token is the secret.
-                //
-                // In all bot tokens we could find the secret is 35 characters long and is
-                // 0-9a-zA-Z_- only.
-                //
-                // It would be nice to research if TBA always has 35 character secrets or if it
-                // is just a coincidence.
-                const SECRET_LENGTH: usize = 35;
-                let secret_character = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-
-                if secret.len() >= SECRET_LENGTH
-                    && id.chars().all(id_character)
-                    && secret.chars().all(secret_character)
-                {
-                    // found token, hide only the token
-                    let without_token =
-                        &url.path()[(beginning.len() + "/bot".len() + token.len())..];
-                    let redacted = format!("{beginning}token:redacted{without_token}");
-
-                    url.set_path(&redacted);
-                    return error;
-                }
-            }
-        }
-    }
-
-    // couldn't find token in the url, hide the whole url
+/// Removes the URL: credentials can appear under a custom path prefix or in a
+/// redirect URL.
+fn hide_token(error: reqwest::Error) -> reqwest::Error {
     error.without_url()
 }
 

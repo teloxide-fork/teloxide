@@ -12,7 +12,7 @@ impl_payload! {
             /// Unique identifier of the business connection
             pub business_connection_id: BusinessConnectionId,
             /// Number of Telegram Stars to transfer; 1-10000
-            pub star_count: u32,
+            pub star_count: u64,
         }
     }
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 
 use bytes::Bytes;
-use futures::{future::BoxFuture, stream::BoxStream, FutureExt, StreamExt};
+use futures::{future::BoxFuture, stream::BoxStream, FutureExt, StreamExt, TryStreamExt};
 
 use tokio::{
     fs::File,
@@ -26,13 +26,7 @@ impl Download for Bot {
         path: &'dst str,
         destination: &'dst mut (dyn AsyncWrite + Unpin + Send),
     ) -> Self::Fut<'dst> {
-        let is_localhost = match &self.api_url.host_str() {
-            Some(host) => ["localhost", "127.0.0.1", "::1"].contains(host),
-            None => false,
-        };
-        // If path is absolute and api_url contains localhost, it is pretty clear there
-        // is a local TBA server with --local option, we can just copy the file
-        if is_localhost && Path::new(&path).is_absolute() {
+        if self.is_local_file(path) {
             return copy_file(path, destination).boxed();
         }
 
@@ -46,19 +40,37 @@ impl Download for Bot {
         .boxed()
     }
 
-    type StreamErr = reqwest::Error;
+    type StreamErr = DownloadError;
 
     type Stream = BoxStream<'static, Result<Bytes, Self::StreamErr>>;
 
     fn download_file_stream(&self, path: &str) -> Self::Stream {
+        if self.is_local_file(path) {
+            let path = path.to_owned();
+            return futures::stream::once(async move {
+                let file = File::open(path).await?;
+                Ok::<_, DownloadError>(
+                    tokio_util::io::ReaderStream::new(file).map_err(DownloadError::from),
+                )
+            })
+            .try_flatten()
+            .boxed();
+        }
+
         net::download_file_stream(
             &self.client,
             reqwest::Url::clone(&*self.api_url),
             &self.token,
             path,
         )
-        .map(|res| res.map_err(crate::errors::hide_token))
         .boxed()
+    }
+}
+
+impl Bot {
+    fn is_local_file(&self, path: &str) -> bool {
+        Path::new(path).is_absolute()
+            && matches!(self.api_url.host_str(), Some("localhost" | "127.0.0.1" | "[::1]"))
     }
 }
 
@@ -80,4 +92,29 @@ where
 
     dst.flush().await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn download_stream_and_writer_share_local_source_selection() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let path = dir.join("schema.ron");
+        let path = path.to_str().unwrap();
+        let bot = Bot::new("not-used").set_api_url("http://[::1]:80".parse().unwrap());
+        let mut via_writer = Vec::new();
+        bot.download_file(path, &mut via_writer).await.unwrap();
+        let via_stream = bot
+            .download_file_stream(path)
+            .try_fold(Vec::new(), |mut data, chunk| async move {
+                data.extend_from_slice(&chunk);
+                Ok(data)
+            })
+            .await
+            .unwrap();
+        assert_eq!(via_stream, via_writer);
+        assert_eq!(via_stream, include_bytes!("../../schema.ron"));
+    }
 }

@@ -18,7 +18,7 @@ impl_payload! {
             /// Pass _true_ to keep the original gift text, sender and receiver in the upgraded gift
             pub keep_original_details: bool,
             /// The amount of Telegram Stars that will be paid for the upgrade from the business account balance. If `gift.prepaid_upgrade_star_count > 0`, then pass 0, otherwise, the _can_transfer_stars_ business bot right is required and `gift.upgrade_star_count` must be passed.
-            pub star_count: u32,
+            pub star_count: u64,
         }
     }
 }

@@ -13,7 +13,7 @@
 mod error;
 mod serializers;
 
-use std::future::Future;
+use std::{future::Future, io, sync::Arc};
 
 use reqwest::multipart::Form;
 use serde::Serialize;
@@ -25,7 +25,9 @@ use serializers::MultipartSerializer;
 /// Serializes given value into [`Form`] **taking all input files out**.
 ///
 /// [`Form`]:  reqwest::multipart::Form
-pub(crate) fn to_form<T>(val: &mut T) -> Result<impl Future<Output = Form>, Error>
+pub(crate) fn to_form<T>(
+    val: &mut T,
+) -> Result<impl Future<Output = Result<Form, Arc<io::Error>>>, Error>
 where
     T: Serialize + MultipartPayload,
 {
@@ -40,12 +42,12 @@ where
             if file.needs_attach() {
                 let id = file.id().to_owned();
                 if let Some(part) = file.into_part() {
-                    form = form.part(id, part.await);
+                    form = form.part(id, part.await?);
                 }
             }
         }
 
-        form
+        Ok(form)
     };
 
     Ok(fut)
@@ -54,7 +56,9 @@ where
 /// Serializes given value into [`Form`].
 ///
 /// [`Form`]:  reqwest::multipart::Form
-pub(crate) fn to_form_ref<T: ?Sized>(val: &T) -> Result<impl Future<Output = Form>, Error>
+pub(crate) fn to_form_ref<T: ?Sized>(
+    val: &T,
+) -> Result<impl Future<Output = Result<Form, Arc<io::Error>>>, Error>
 where
     T: Serialize + MultipartPayload,
 {
@@ -69,12 +73,12 @@ where
             if file.needs_attach() {
                 let id = file.id().to_owned();
                 if let Some(part) = file.into_part() {
-                    form = form.part(id, part.await);
+                    form = form.part(id, part.await?);
                 }
             }
         }
 
-        form
+        Ok(form)
     };
 
     Ok(fut)
@@ -107,7 +111,8 @@ mod tests {
                 }]),
         )
         .unwrap()
-        .await;
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -145,7 +150,8 @@ mod tests {
             ],
         ))
         .unwrap()
-        .await;
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -165,7 +171,8 @@ mod tests {
             },
         ))
         .unwrap()
-        .await;
+        .await
+        .unwrap();
     }
 
     #[tokio::test]
@@ -179,7 +186,8 @@ mod tests {
                 )),
         )
         .unwrap()
-        .await;
+        .await
+        .unwrap();
     }
 
     fn entities() -> impl Iterator<Item = MessageEntity> {

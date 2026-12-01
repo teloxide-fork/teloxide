@@ -18,11 +18,12 @@ pub trait Payload {
     /// [`True`]: crate::types::True
     type Output;
 
-    /// Name of a Telegram method.
-    ///
-    /// It is case insensitive, though must not include underscores. (e.g.
-    /// `GetMe`, `GETME`, `getme`, `getMe` are ok, but `get_me` is not ok).
+    /// Name of the Rust payload (for example, `EditMessageTextInline`).
     const NAME: &'static str;
+
+    /// Case-insensitive Telegram method called on the wire (for example,
+    /// `EditMessageText`). Defaults to the payload name.
+    const TELEGRAM_METHOD: &'static str = Self::NAME;
 
     /// If this payload may take long time to execute (e.g. [`GetUpdates`] with
     /// big `timeout`), the **minimum** timeout that should be used.

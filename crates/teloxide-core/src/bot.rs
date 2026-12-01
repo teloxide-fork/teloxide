@@ -1,4 +1,4 @@
-use std::{future::Future, sync::Arc};
+use std::{fmt, future::Future, sync::Arc};
 
 use reqwest::Client;
 use serde::{de::DeserializeOwned, Serialize};
@@ -53,11 +53,17 @@ const TELOXIDE_API_URL: &str = "TELOXIDE_API_URL";
 /// [`Arc`]: std::sync::Arc
 /// [Telegram Bot API]: https://core.telegram.org/bots/api
 #[must_use]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct Bot {
     token: Arc<str>,
     api_url: Arc<reqwest::Url>,
     client: Client,
+}
+
+impl fmt::Debug for Bot {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Bot").field("token", &"[redacted]").finish_non_exhaustive()
+    }
 }
 
 /// Constructors
@@ -246,7 +252,7 @@ impl Bot {
                 &client,
                 token.as_ref(),
                 reqwest::Url::clone(&*api_url),
-                P::NAME,
+                P::TELEGRAM_METHOD,
                 params,
                 timeout_hint,
             )
@@ -271,12 +277,12 @@ impl Bot {
 
         // async move to capture client&token&api_url&params
         async move {
-            let params = params?.await;
+            let params = params?.await?;
             net::request_multipart(
                 &client,
                 token.as_ref(),
                 reqwest::Url::clone(&*api_url),
-                P::NAME,
+                P::TELEGRAM_METHOD,
                 params,
                 timeout_hint,
             )
@@ -301,12 +307,12 @@ impl Bot {
 
         // async move to capture client&token&api_url&params
         async move {
-            let params = params?.await;
+            let params = params?.await?;
             net::request_multipart(
                 &client,
                 token.as_ref(),
                 reqwest::Url::clone(&*api_url),
-                P::NAME,
+                P::TELEGRAM_METHOD,
                 params,
                 timeout_hint,
             )
@@ -317,4 +323,13 @@ impl Bot {
 
 fn get_env(env: &'static str) -> String {
     std::env::var(env).unwrap_or_else(|_| panic!("Cannot get the {env} env variable"))
+}
+
+#[cfg(test)]
+mod debug_tests {
+    #[test]
+    fn bot_debug_redacts_token() {
+        let bot = super::Bot::new("my-secret-token");
+        assert!(!format!("{bot:?} {bot:#?}").contains(bot.token()));
+    }
 }

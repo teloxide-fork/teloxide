@@ -346,6 +346,15 @@ fn check_type(
     // instead
     assert!(!matches!(ron_type, &schema::Type::Option(_)), "ron_type can't be Option");
 
+    // Check the actual integer representations of raw types we know.
+    let ron_type = match (ron_type, api_type) {
+        (schema::Type::RawTy(name), Kind::Integer { .. }) if name == "Seconds" => {
+            &schema::Type::u32
+        }
+        (schema::Type::RawTy(name), Kind::Integer { .. }) if name == "ChatId" => &schema::Type::i64,
+        _ => ron_type,
+    };
+
     // If it matches, do nothing
     match (ron_type, api_type) {
         (schema::Type::bool, Kind::Bool { default: _ }) => {}
@@ -427,6 +436,38 @@ fn check_type(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn poll_period_and_game_chat_cover_telegram_bounds() {
+        let ron = schema::get();
+        let game = find_ron_method_by_name("setGameScore", &ron).unwrap();
+        let poll = find_ron_method_by_name("sendPoll", &ron).unwrap();
+        let game_chat = find_ron_param_by_name("chat_id", &game).unwrap();
+        let poll_period = find_ron_param_by_name("open_period", &poll).unwrap();
+        let schema::Type::Option(period) = poll_period.ty else {
+            panic!("period must be optional")
+        };
+        let mut errors = Vec::new();
+        for (method, param, ty, min, max) in [
+            (game, game_chat.name, game_chat.ty, -4_000_000_000_000, 1_099_511_627_775),
+            (poll, poll_period.name, *period, 5, 2_628_000),
+        ] {
+            check_type(
+                &ty,
+                &Kind::Integer {
+                    min: Some(min),
+                    max: Some(max),
+                    default: None,
+                    enumeration: Vec::new(),
+                },
+                param,
+                method.names.0,
+                &mut errors,
+                &Exceptions::new(Vec::new()),
+            );
+        }
+        assert!(errors.is_empty(), "{errors:?}");
+    }
 
     #[test]
     fn check_ron_schema() {

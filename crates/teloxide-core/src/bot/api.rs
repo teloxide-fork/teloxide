@@ -288,7 +288,7 @@ impl Requester for Bot {
 
     type SendPaidMedia = MultipartRequest<payloads::SendPaidMedia>;
 
-    fn send_paid_media<C, M>(&self, chat_id: C, star_count: u32, media: M) -> Self::SendPaidMedia
+    fn send_paid_media<C, M>(&self, chat_id: C, star_count: u64, media: M) -> Self::SendPaidMedia
     where
         C: Into<Recipient>,
         M: IntoIterator<Item = InputPaidMedia>,
@@ -1212,7 +1212,7 @@ impl Requester for Bot {
         Self::GetChatMenuButton::new(self.clone(), payloads::GetChatMenuButton::new())
     }
 
-    type SetMyProfilePhoto = JsonRequest<payloads::SetMyProfilePhoto>;
+    type SetMyProfilePhoto = MultipartRequest<payloads::SetMyProfilePhoto>;
 
     fn set_my_profile_photo(&self, photo: InputProfilePhoto) -> Self::SetMyProfilePhoto {
         Self::SetMyProfilePhoto::new(self.clone(), payloads::SetMyProfilePhoto::new(photo))
@@ -1904,7 +1904,7 @@ impl Requester for Bot {
         &self,
         user_id: UserId,
         month_count: u8,
-        star_count: u32,
+        star_count: u64,
     ) -> Self::GiftPremiumSubscription {
         Self::GiftPremiumSubscription::new(
             self.clone(),
@@ -2021,7 +2021,8 @@ impl Requester for Bot {
         )
     }
 
-    type SetBusinessAccountProfilePhoto = JsonRequest<payloads::SetBusinessAccountProfilePhoto>;
+    type SetBusinessAccountProfilePhoto =
+        MultipartRequest<payloads::SetBusinessAccountProfilePhoto>;
 
     fn set_business_account_profile_photo(
         &self,
@@ -2082,7 +2083,7 @@ impl Requester for Bot {
     fn transfer_business_account_stars(
         &self,
         business_connection_id: BusinessConnectionId,
-        star_count: u32,
+        star_count: u64,
     ) -> Self::TransferBusinessAccountStars {
         Self::TransferBusinessAccountStars::new(
             self.clone(),
@@ -2371,13 +2372,16 @@ impl Requester for Bot {
 
     type SetGameScore = JsonRequest<payloads::SetGameScore>;
 
-    fn set_game_score(
+    fn set_game_score<C>(
         &self,
         user_id: UserId,
         score: u64,
-        chat_id: u32,
+        chat_id: C,
         message_id: MessageId,
-    ) -> Self::SetGameScore {
+    ) -> Self::SetGameScore
+    where
+        C: Into<ChatId>,
+    {
         Self::SetGameScore::new(
             self.clone(),
             payloads::SetGameScore::new(user_id, score, chat_id, message_id),
@@ -2476,12 +2480,14 @@ mod tests {
     use super::*;
 
     #[tokio::test]
-    async fn story_and_replace_sticker_multipart_uploads_over_transport() {
+    async fn multipart_uploads_over_transport() {
         use crate::{
+            payloads::SendPhotoSetters,
             requests::Request,
             types::{
-                BusinessConnectionId, InputSticker, InputStoryContent, InputStoryContentPhoto,
-                InputStoryContentVideo, Seconds, StickerFormat, StoryId,
+                BusinessConnectionId, InputProfilePhotoAnimated, InputProfilePhotoStatic,
+                InputSticker, InputStoryContent, InputStoryContentPhoto, InputStoryContentVideo,
+                Seconds, StickerFormat, StoryId, SuggestedPostParameters,
             },
         };
         use std::{
@@ -2571,13 +2577,17 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let (tx, rx) = mpsc::channel();
+        let message_json = serde_json::json!({"ok":true,"result":{"message_id":7,"date":0,"chat":{"id":100,"type":"private","first_name":"Alice"},"text":"test"}}).to_string();
         let responses = vec![
             story_json.clone(),
             story_json.clone(),
             story_json.clone(),
             story_json,
             ok_true.clone(),
+            ok_true.clone(),
+            ok_true.clone(),
             ok_true,
+            message_json,
         ];
 
         std::thread::spawn(move || {
@@ -2721,6 +2731,27 @@ mod tests {
         assert_eq!(replace_req.send_ref().await.unwrap(), crate::types::True);
         assert_eq!(replace_req.send().await.unwrap(), crate::types::True);
 
+        bot.set_my_profile_photo(InputProfilePhoto::Static(InputProfilePhotoStatic {
+            photo: InputFile::memory(story_photo_bytes.clone()),
+        }))
+        .send_ref()
+        .await
+        .unwrap();
+        bot.set_business_account_profile_photo(
+            BusinessConnectionId("bc-1".to_owned()),
+            InputProfilePhoto::Animated(InputProfilePhotoAnimated {
+                animation: InputFile::file(&story_video_path),
+                main_frame_timestamp: Some(1.5),
+            }),
+        )
+        .await
+        .unwrap();
+        bot.send_photo(InputFile::file_id("photo".into()))
+            .chat_id(ChatId(100))
+            .suggested_post_parameters(SuggestedPostParameters { price: None, send_date: None })
+            .await
+            .unwrap();
+
         for _ in 0..2 {
             let (line, headers, body) = rx.recv().unwrap();
             assert!(line.starts_with("POST /bottest-token/PostStory "), "{line}");
@@ -2753,5 +2784,130 @@ mod tests {
             let attach = sticker["sticker"].as_str().unwrap().strip_prefix("attach://").unwrap();
             assert_eq!(parts.get(attach), Some(&sticker_bytes));
         }
+
+        for (method, kind, field, bytes) in [
+            ("SetMyProfilePhoto", "static", "photo", story_photo_bytes),
+            ("SetBusinessAccountProfilePhoto", "animated", "animation", story_video_bytes),
+        ] {
+            let (line, headers, body) = rx.recv().unwrap();
+            assert!(line.starts_with(&format!("POST /bottest-token/{method} ")), "{line}");
+            let parts = parse_multipart_parts(&headers, &body);
+            let photo: serde_json::Value = serde_json::from_slice(&parts["photo"]).unwrap();
+            assert_eq!(photo["type"], kind);
+            let attach = photo[field].as_str().unwrap().strip_prefix("attach://").unwrap();
+            assert_eq!(parts[attach], bytes);
+        }
+        let (_, headers, body) = rx.recv().unwrap();
+        let parts = parse_multipart_parts(&headers, &body);
+        assert_eq!(parts["suggested_post_parameters"], b"{}");
+    }
+
+    #[tokio::test]
+    async fn all_siblings_use_their_telegram_route() {
+        use std::{
+            io::{BufRead, BufReader, Write},
+            net::TcpListener,
+            time::Duration,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let bot = Bot::new("route-token").set_api_url(
+            format!("http://{}/prefix/", listener.local_addr().unwrap()).parse().unwrap(),
+        );
+        let server = std::thread::spawn(move || {
+            for method in [
+                "EditMessageLiveLocation",
+                "EditMessageLiveLocation",
+                "StopMessageLiveLocation",
+                "StopMessageLiveLocation",
+                "EditMessageText",
+                "EditMessageText",
+                "EditMessageCaption",
+                "EditMessageCaption",
+                "EditMessageMedia",
+                "EditMessageMedia",
+                "EditMessageWidgetData",
+                "EditMessageWidgetData",
+                "EditMessageReplyMarkup",
+                "EditMessageReplyMarkup",
+                "SendGift",
+                "SendGift",
+                "SetGameScore",
+                "SetGameScore",
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut headers = BufReader::new(&mut stream);
+                let mut line = String::new();
+                headers.read_line(&mut line).unwrap();
+                assert_eq!(line, format!("POST /prefix/botroute-token/{method} HTTP/1.1\r\n"));
+                loop {
+                    line.clear();
+                    if headers.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let body = r#"{"ok":false,"description":"Unauthorized"}"#;
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let chat = ChatId(-1_000_000_000_001);
+        let msg = MessageId(7);
+        let user = UserId(42);
+        let media = || {
+            InputMedia::Photo(crate::types::InputMediaPhoto::new(InputFile::file_id("1".into())))
+        };
+        macro_rules! check {
+            ($call:expr) => {
+                assert!(matches!(
+                    $call.await,
+                    Err(crate::RequestError::Api(crate::ApiError::InvalidToken))
+                ));
+            };
+        }
+        tokio::time::timeout(Duration::from_secs(10), async {
+            check!(bot.edit_message_live_location(chat, msg, 1.0, 2.0));
+            check!(bot.edit_message_live_location_inline("inline", 1.0, 2.0));
+            check!(bot.stop_message_live_location(chat, msg));
+            check!(bot.stop_message_live_location_inline("inline"));
+            check!(bot.edit_message_text(chat, msg));
+            check!(bot.edit_message_text_inline("inline"));
+            check!(bot.edit_message_caption(chat, msg));
+            check!(bot.edit_message_caption_inline("inline"));
+            check!(bot.edit_message_media(chat, msg, media()));
+            check!(bot.edit_message_media_inline("inline", media()));
+            check!(bot.edit_message_widget_data(chat, msg));
+            check!(bot.edit_message_widget_data_inline("inline"));
+            check!(bot.edit_message_reply_markup(chat, msg));
+            check!(bot.edit_message_reply_markup_inline("inline"));
+            check!(bot.send_gift(user, GiftId("gift".into())));
+            check!(bot.send_gift_chat(chat, GiftId("gift".into())));
+            check!(bot.set_game_score(user, 42, chat, msg));
+            check!(bot.set_game_score_inline(user, 42, "inline"));
+        })
+        .await
+        .unwrap();
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn second_send_does_not_hang_after_shared_reader_is_cancelled() {
+        use crate::requests::Request;
+        use std::time::Duration;
+        let bot = Bot::new("test-token");
+        let (reader, _writer) = tokio::io::duplex(128);
+        let request = bot.set_chat_photo(ChatId(1), InputFile::read(reader));
+        let mut first = Box::pin(request.send_ref());
+        assert!(futures::poll!(&mut first).is_pending());
+        drop(first);
+        let result =
+            tokio::time::timeout(Duration::from_secs(2), request.send_ref()).await.unwrap();
+        assert!(
+            matches!(result, Err(crate::RequestError::Io(error)) if error.kind() == std::io::ErrorKind::Interrupted)
+        );
     }
 }

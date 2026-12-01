@@ -14,6 +14,7 @@ use once_cell::sync::OnceCell;
 use url::Url;
 
 use crate::{
+    errors::AsResponseParameters,
     payloads::GetMe,
     requests::{HasPayload, Output, Request, Requester},
     types::*,
@@ -21,9 +22,10 @@ use crate::{
 
 /// `get_me` cache.
 ///
-/// Successful bot settings and profile changes made through this adaptor
-/// invalidate the cache shared by its clones. Use [`clear`](Self::clear) to
-/// refresh this handle after a change made outside the adaptor.
+/// Successful or uncertain bot settings and profile changes made through this
+/// adaptor invalidate the cache shared by its clones. Use
+/// [`clear`](Self::clear) to refresh this handle after a change made outside
+/// the adaptor.
 #[derive(Clone, Debug)]
 pub struct CacheMe<B> {
     bot: B,
@@ -440,22 +442,23 @@ impl<F: Future<Output = Result<T, E>>, T: Clone, E> Future for Init<F, T> {
     }
 }
 
-/// A bot-profile request that invalidates cached bot info after success.
+/// A bot-profile request that invalidates cached bot info after success or an
+/// uncertain outcome.
 #[derive(Clone)]
 #[must_use = "Requests are lazy and do nothing unless sent"]
 pub struct InvalidateMeRequest<R>(R, Arc<MeCache>);
 
-impl<R: Request> Request for InvalidateMeRequest<R> {
+impl<R: Request<Err: AsResponseParameters>> Request for InvalidateMeRequest<R> {
     type Err = R::Err;
     type Send = InvalidateMe<R::Send>;
     type SendRef = InvalidateMe<R::SendRef>;
 
     fn send(self) -> Self::Send {
-        InvalidateMe(self.0.send(), self.1)
+        InvalidateMe(self.0.send(), self.1, false)
     }
 
     fn send_ref(&self) -> Self::SendRef {
-        InvalidateMe(self.0.send_ref(), Arc::clone(&self.1))
+        InvalidateMe(self.0.send_ref(), Arc::clone(&self.1), false)
     }
 }
 
@@ -471,7 +474,7 @@ impl<R: Request> HasPayload for InvalidateMeRequest<R> {
     }
 }
 
-impl<R: Request> IntoFuture for InvalidateMeRequest<R> {
+impl<R: Request<Err: AsResponseParameters>> IntoFuture for InvalidateMeRequest<R> {
     type Output = Result<Output<R>, R::Err>;
     type IntoFuture = InvalidateMe<R::Send>;
 
@@ -480,20 +483,35 @@ impl<R: Request> IntoFuture for InvalidateMeRequest<R> {
     }
 }
 
-/// Future for a profile mutation that clears the cache only on success.
-#[pin_project::pin_project]
-pub struct InvalidateMe<F>(#[pin] F, Arc<MeCache>);
+/// Future for a profile mutation that invalidates the cache if it may have been
+/// applied.
+#[pin_project::pin_project(PinnedDrop)]
+pub struct InvalidateMe<F>(#[pin] F, Arc<MeCache>, bool);
 
-impl<F: Future<Output = Result<T, E>>, T, E> Future for InvalidateMe<F> {
+impl<F: Future<Output = Result<T, E>>, T, E: AsResponseParameters> Future for InvalidateMe<F> {
     type Output = Result<T, E>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.project();
+        *this.2 = true;
         let result = this.0.poll(cx);
-        if matches!(&result, Poll::Ready(Ok(_))) {
-            this.1.invalidate();
+        if let Poll::Ready(result) = &result {
+            *this.2 = false;
+            if !result.as_ref().is_err_and(AsResponseParameters::is_api_refusal) {
+                this.1.invalidate();
+            }
         }
         result
+    }
+}
+
+#[pin_project::pinned_drop]
+impl<F> PinnedDrop for InvalidateMe<F> {
+    fn drop(self: Pin<&mut Self>) {
+        let this = self.project();
+        if *this.2 {
+            this.1.invalidate();
+        }
     }
 }
 
@@ -587,6 +605,28 @@ mod tests {
         assert!(cached.clear().is_none());
         assert_eq!(clone.get_me().await.unwrap().first_name, "Latest");
         server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn uncertain_mutation_outcomes_discard_the_current_generation() {
+        use crate::RequestError;
+        let cache = Arc::new(MeCache::default());
+        let current = cache.current();
+        let mut pending = Box::pin(InvalidateMe(
+            future::pending::<Result<(), RequestError>>(),
+            Arc::clone(&cache),
+            false,
+        ));
+        assert!(futures::poll!(&mut pending).is_pending());
+        drop(pending);
+        assert!(!Arc::ptr_eq(&current, &cache.current()));
+
+        let current = cache.current();
+        let uncertain = RequestError::Io(Arc::new(std::io::Error::other("lost response")));
+        assert!(InvalidateMe(future::err::<(), _>(uncertain), Arc::clone(&cache), false)
+            .await
+            .is_err());
+        assert!(!Arc::ptr_eq(&current, &cache.current()));
     }
 
     #[tokio::test]

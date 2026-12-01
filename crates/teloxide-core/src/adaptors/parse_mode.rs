@@ -4,14 +4,14 @@ use url::Url;
 
 use crate::{
     payloads::{
-        AnswerInlineQuery, AnswerWebAppQuery, CopyMessage, EditEphemeralMessageCaption,
-        EditEphemeralMessageMedia, EditEphemeralMessageText, EditMessageCaption,
-        EditMessageCaptionInline, EditMessageChecklist, EditMessageMedia, EditMessageMediaInline,
-        EditMessageText, EditMessageTextInline, EditStory, GiftPremiumSubscription, PostStory,
-        SavePreparedInlineMessage, SendAnimation, SendAudio, SendChecklist, SendDocument, SendGift,
-        SendGiftChat, SendLivePhoto, SendMediaGroup, SendMessage, SendMessageDraft, SendPaidMedia,
-        SendPhoto, SendPoll, SendSharedWidget, SendVideo, SendVoice, SendWidget, VerifyChat,
-        VerifyUser,
+        AnswerGuestQuery, AnswerInlineQuery, AnswerWebAppQuery, CopyMessage,
+        EditEphemeralMessageCaption, EditEphemeralMessageMedia, EditEphemeralMessageText,
+        EditMessageCaption, EditMessageCaptionInline, EditMessageChecklist, EditMessageMedia,
+        EditMessageMediaInline, EditMessageText, EditMessageTextInline, EditStory,
+        GiftPremiumSubscription, PostStory, SavePreparedInlineMessage, SendAnimation, SendAudio,
+        SendChecklist, SendDocument, SendGift, SendGiftChat, SendLivePhoto, SendMediaGroup,
+        SendMessage, SendMessageDraft, SendPaidMedia, SendPhoto, SendPoll, SendSharedWidget,
+        SendVideo, SendVoice, SendWidget, VerifyChat, VerifyUser,
     },
     prelude::Requester,
     requests::{HasPayload, Output, Request},
@@ -162,6 +162,7 @@ where
     B::CopyMessage: Clone,
     B::PostStory: Clone,
     B::EditStory: Clone,
+    B::AnswerGuestQuery: Clone,
     B::AnswerInlineQuery: Clone,
     B::AnswerWebAppQuery: Clone,
     B::SavePreparedInlineMessage: Clone,
@@ -203,6 +204,7 @@ where
         copy_message,
         post_story,
         edit_story,
+        answer_guest_query,
         answer_inline_query,
         answer_web_app_query,
         save_prepared_inline_message,
@@ -302,7 +304,6 @@ where
         unpin_all_general_forum_topic_messages,
         answer_callback_query,
         get_user_chat_boosts,
-        answer_guest_query,
         set_my_commands,
         get_business_connection,
         get_my_commands,
@@ -400,56 +401,6 @@ trait VisitParseModes {
     fn visit_parse_modes(&mut self, visitor: impl FnMut(&mut Option<ParseMode>));
 }
 
-macro_rules! impl_visit_parse_modes {
-    (
-        $(
-            $T:ty => [
-                $(
-                    $field:ident
-                ),*
-            ]
-            ,
-        )*
-    ) => {
-        $(
-            impl VisitParseModes for $T {
-                fn visit_parse_modes(&mut self, mut visitor: impl FnMut(&mut Option<ParseMode>)) {
-                    $(
-                        visitor(&mut self.$field);
-                    )*
-                }
-            }
-        )*
-    }
-}
-
-impl_visit_parse_modes! {
-    SendMessage => [parse_mode],
-    SendMessageDraft => [parse_mode],
-    SendPhoto => [parse_mode],
-    SendLivePhoto => [parse_mode],
-    SendVideo => [parse_mode],
-    SendAudio => [parse_mode],
-    SendDocument => [parse_mode],
-    SendAnimation => [parse_mode],
-    SendVoice => [parse_mode],
-    EditMessageText => [parse_mode],
-    EditMessageTextInline => [parse_mode],
-    EditMessageCaption => [parse_mode],
-    EditMessageCaptionInline => [parse_mode],
-    EditEphemeralMessageText => [parse_mode],
-    EditEphemeralMessageCaption => [parse_mode],
-    SendPaidMedia => [parse_mode],
-    GiftPremiumSubscription => [text_parse_mode],
-    SendGift => [text_parse_mode],
-    SendGiftChat => [text_parse_mode],
-    // FIXME: check if `parse_mode` changes anything if `.caption` is not set
-    //        (and if it does, maybe not call visitor if `self.caption.is_none()`)
-    CopyMessage => [parse_mode],
-    PostStory => [parse_mode],
-    EditStory => [parse_mode],
-}
-
 macro_rules! impl_visit_if_no_entities {
     ($($ty:ty: $mode:ident, $entities:ident;)*) => {
         $(impl VisitParseModes for $ty {
@@ -463,6 +414,28 @@ macro_rules! impl_visit_if_no_entities {
 }
 
 impl_visit_if_no_entities! {
+    SendMessage: parse_mode, entities;
+    SendMessageDraft: parse_mode, entities;
+    SendPhoto: parse_mode, caption_entities;
+    SendLivePhoto: parse_mode, caption_entities;
+    SendVideo: parse_mode, caption_entities;
+    SendAudio: parse_mode, caption_entities;
+    SendDocument: parse_mode, caption_entities;
+    SendAnimation: parse_mode, caption_entities;
+    SendVoice: parse_mode, caption_entities;
+    EditMessageText: parse_mode, entities;
+    EditMessageTextInline: parse_mode, entities;
+    EditMessageCaption: parse_mode, caption_entities;
+    EditMessageCaptionInline: parse_mode, caption_entities;
+    EditEphemeralMessageText: parse_mode, entities;
+    EditEphemeralMessageCaption: parse_mode, caption_entities;
+    SendPaidMedia: parse_mode, caption_entities;
+    GiftPremiumSubscription: text_parse_mode, text_entities;
+    SendGift: text_parse_mode, text_entities;
+    SendGiftChat: text_parse_mode, text_entities;
+    CopyMessage: parse_mode, caption_entities;
+    PostStory: parse_mode, caption_entities;
+    EditStory: parse_mode, caption_entities;
     SendWidget: parse_mode, caption_entities;
     SendSharedWidget: parse_mode, caption_entities;
     VerifyUser: custom_description_parse_mode, custom_description_entities;
@@ -500,6 +473,12 @@ impl VisitParseModes for AnswerInlineQuery {
         self.results
             .iter_mut()
             .for_each(|result| visit_parse_modes_in_inline_query_result(result, &mut visitor))
+    }
+}
+
+impl VisitParseModes for AnswerGuestQuery {
+    fn visit_parse_modes(&mut self, mut visitor: impl FnMut(&mut Option<ParseMode>)) {
+        visit_parse_modes_in_inline_query_result(&mut self.result, &mut visitor);
     }
 }
 
@@ -543,13 +522,23 @@ impl VisitParseModes for EditEphemeralMessageMedia {
 
 impl VisitParseModes for EditMessageChecklist {
     fn visit_parse_modes(&mut self, mut visitor: impl FnMut(&mut Option<ParseMode>)) {
-        visitor(&mut self.checklist.parse_mode);
+        visit_parse_modes_in_checklist(&mut self.checklist, &mut visitor);
     }
 }
 
 impl VisitParseModes for SendChecklist {
     fn visit_parse_modes(&mut self, mut visitor: impl FnMut(&mut Option<ParseMode>)) {
-        visitor(&mut self.checklist.parse_mode);
+        visit_parse_modes_in_checklist(&mut self.checklist, &mut visitor);
+    }
+}
+
+fn visit_parse_modes_in_checklist(
+    checklist: &mut InputChecklist,
+    visitor: &mut impl FnMut(&mut Option<ParseMode>),
+) {
+    visit_parse_mode_if_no_entities(&mut checklist.parse_mode, &checklist.title_entities, visitor);
+    for task in &mut checklist.tasks {
+        visit_parse_mode_if_no_entities(&mut task.parse_mode, &task.text_entities, visitor);
     }
 }
 
@@ -559,88 +548,133 @@ fn visit_parse_modes_in_inline_query_result(
 ) {
     use InlineQueryResult::*;
 
-    let content = match result {
-        CachedAudio(r) => r.input_message_content.as_mut(),
-        CachedDocument(r) => r.input_message_content.as_mut(),
-        CachedGif(r) => r.input_message_content.as_mut(),
-        CachedMpeg4Gif(r) => r.input_message_content.as_mut(),
-        CachedPhoto(r) => r.input_message_content.as_mut(),
-        CachedVideo(r) => r.input_message_content.as_mut(),
-        CachedVoice(r) => r.input_message_content.as_mut(),
-        Audio(r) => r.input_message_content.as_mut(),
-        Document(r) => r.input_message_content.as_mut(),
-        Gif(r) => r.input_message_content.as_mut(),
-        Mpeg4Gif(r) => r.input_message_content.as_mut(),
-        Photo(r) => r.input_message_content.as_mut(),
-        Video(r) => r.input_message_content.as_mut(),
-        Voice(r) => r.input_message_content.as_mut(),
-        CachedSticker(r) => r.input_message_content.as_mut(),
-        Article(r) => Some(&mut r.input_message_content),
-        Contact(r) => r.input_message_content.as_mut(),
-        Location(r) => r.input_message_content.as_mut(),
-        Venue(r) => r.input_message_content.as_mut(),
-        Game(_) => None,
-    };
+    match result {
+        CachedAudio(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedDocument(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedGif(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedMpeg4Gif(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedPhoto(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedVideo(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedVoice(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Audio(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Document(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Gif(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Mpeg4Gif(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Photo(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Video(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        Voice(r) => visit_inline_media(
+            &mut r.input_message_content,
+            &mut r.parse_mode,
+            &r.caption_entities,
+            visitor,
+        ),
+        CachedSticker(r) => visit_inline_content(r.input_message_content.as_mut(), visitor),
+        Contact(r) => visit_inline_content(r.input_message_content.as_mut(), visitor),
+        Location(r) => visit_inline_content(r.input_message_content.as_mut(), visitor),
+        Venue(r) => visit_inline_content(r.input_message_content.as_mut(), visitor),
+        Article(r) => visit_inline_content(Some(&mut r.input_message_content), visitor),
+        Game(_) => {}
+    }
+}
+
+fn visit_inline_media(
+    content: &mut Option<InputMessageContent>,
+    mode: &mut Option<ParseMode>,
+    entities: &Option<Vec<MessageEntity>>,
+    visitor: &mut impl FnMut(&mut Option<ParseMode>),
+) {
+    if let Some(content) = content {
+        visit_inline_content(Some(content), visitor);
+    } else {
+        visit_parse_mode_if_no_entities(mode, entities, visitor);
+    }
+}
+
+fn visit_inline_content(
+    content: Option<&mut InputMessageContent>,
+    visitor: &mut impl FnMut(&mut Option<ParseMode>),
+) {
     match content {
-        Some(InputMessageContent::Widget(content)) => {
-            if content.caption_entities.is_none() {
-                visitor(&mut content.parse_mode);
-            }
-            return;
+        Some(InputMessageContent::Text(content)) => {
+            visit_parse_mode_if_no_entities(&mut content.parse_mode, &content.entities, visitor)
         }
-        Some(InputMessageContent::SharedWidget(content)) => {
-            if content.caption_entities.is_none() {
-                visitor(&mut content.parse_mode);
-            }
-            return;
-        }
+        Some(InputMessageContent::Widget(content)) => visit_parse_mode_if_no_entities(
+            &mut content.parse_mode,
+            &content.caption_entities,
+            visitor,
+        ),
+        Some(InputMessageContent::SharedWidget(content)) => visit_parse_mode_if_no_entities(
+            &mut content.parse_mode,
+            &content.caption_entities,
+            visitor,
+        ),
         _ => {}
     }
-
-    let parse_mode = match result {
-        // Simply contain `parse_mode`
-        CachedAudio(r) => &mut r.parse_mode,
-        CachedDocument(r) => &mut r.parse_mode,
-        CachedGif(r) => &mut r.parse_mode,
-        CachedMpeg4Gif(r) => &mut r.parse_mode,
-        CachedPhoto(r) => &mut r.parse_mode,
-        CachedVideo(r) => &mut r.parse_mode,
-        CachedVoice(r) => &mut r.parse_mode,
-        Audio(r) => &mut r.parse_mode,
-        Document(r) => &mut r.parse_mode,
-        Gif(r) => &mut r.parse_mode,
-        Mpeg4Gif(r) => &mut r.parse_mode,
-        Photo(r) => &mut r.parse_mode,
-        Video(r) => &mut r.parse_mode,
-        Voice(r) => &mut r.parse_mode,
-
-        // Can contain parse mode if `InputMessageContent::Text`
-        CachedSticker(r) => match &mut r.input_message_content {
-            Some(InputMessageContent::Text(t)) => &mut t.parse_mode,
-            _ => return,
-        },
-        Article(r) => match &mut r.input_message_content {
-            InputMessageContent::Text(t) => &mut t.parse_mode,
-            _ => return,
-        },
-        Contact(r) => match &mut r.input_message_content {
-            Some(InputMessageContent::Text(t)) => &mut t.parse_mode,
-            _ => return,
-        },
-        Location(r) => match &mut r.input_message_content {
-            Some(InputMessageContent::Text(t)) => &mut t.parse_mode,
-            _ => return,
-        },
-        Venue(r) => match &mut r.input_message_content {
-            Some(InputMessageContent::Text(t)) => &mut t.parse_mode,
-            _ => return,
-        },
-
-        // Can't contain `parse_mode` at all
-        Game(_r) => return,
-    };
-
-    visitor(parse_mode);
 }
 
 fn visit_parse_modes_in_input_group_media(
@@ -648,16 +682,14 @@ fn visit_parse_modes_in_input_group_media(
     visitor: &mut impl FnMut(&mut Option<ParseMode>),
 ) {
     use InputGroupMedia::*;
-
-    let parse_mode = match media {
-        Photo(m) => &mut m.parse_mode,
-        Video(m) => &mut m.parse_mode,
-        Audio(m) => &mut m.parse_mode,
-        Document(m) => &mut m.parse_mode,
-        LivePhoto(m) => &mut m.parse_mode,
+    let (mode, entities) = match media {
+        Photo(m) => (&mut m.parse_mode, &m.caption_entities),
+        Video(m) => (&mut m.parse_mode, &m.caption_entities),
+        Audio(m) => (&mut m.parse_mode, &m.caption_entities),
+        Document(m) => (&mut m.parse_mode, &m.caption_entities),
+        LivePhoto(m) => (&mut m.parse_mode, &m.caption_entities),
     };
-
-    visitor(parse_mode);
+    visit_parse_mode_if_no_entities(mode, entities, visitor);
 }
 
 fn visit_parse_modes_in_input_media(
@@ -665,18 +697,16 @@ fn visit_parse_modes_in_input_media(
     visitor: &mut impl FnMut(&mut Option<ParseMode>),
 ) {
     use InputMedia::*;
-
-    let parse_mode = match media {
-        Photo(m) => &mut m.parse_mode,
-        Video(m) => &mut m.parse_mode,
-        Animation(m) => &mut m.parse_mode,
-        Audio(m) => &mut m.parse_mode,
-        Document(m) => &mut m.parse_mode,
-        LivePhoto(m) => &mut m.parse_mode,
-        VoiceNote(m) => &mut m.parse_mode,
+    let (mode, entities) = match media {
+        Photo(m) => (&mut m.parse_mode, &m.caption_entities),
+        Video(m) => (&mut m.parse_mode, &m.caption_entities),
+        Animation(m) => (&mut m.parse_mode, &m.caption_entities),
+        Audio(m) => (&mut m.parse_mode, &m.caption_entities),
+        Document(m) => (&mut m.parse_mode, &m.caption_entities),
+        LivePhoto(m) => (&mut m.parse_mode, &m.caption_entities),
+        VoiceNote(m) => (&mut m.parse_mode, &m.caption_entities),
     };
-
-    visitor(parse_mode);
+    visit_parse_mode_if_no_entities(mode, entities, visitor);
 }
 
 fn visit_parse_modes_in_input_poll_option(
@@ -706,36 +736,24 @@ fn visit_parse_modes_in_input_poll_media(
     use InputPollMedia::*;
 
     match media {
-        Animation(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        Audio(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        Document(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        LivePhoto(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        Photo(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        Video(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
+        Animation(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        Audio(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        Document(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        LivePhoto(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        Photo(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        Video(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
         Location(_) | Venue(_) => {}
     }
 }
@@ -747,31 +765,23 @@ fn visit_parse_modes_in_input_poll_option_media(
     use InputPollOptionMedia::*;
 
     match media {
-        Animation(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        LivePhoto(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        Photo(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
-        Video(media) => visit_parse_mode_in_input_media_caption(
-            &mut media.parse_mode,
-            &media.caption_entities,
-            visitor,
-        ),
+        Animation(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        LivePhoto(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        Photo(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
+        Video(media) => {
+            visit_parse_mode_if_no_entities(&mut media.parse_mode, &media.caption_entities, visitor)
+        }
         Link(_) | Location(_) | Sticker(_) | Venue(_) => {}
     }
 }
 
-fn visit_parse_mode_in_input_media_caption(
+fn visit_parse_mode_if_no_entities(
     parse_mode: &mut Option<ParseMode>,
     caption_entities: &Option<Vec<MessageEntity>>,
     visitor: &mut impl FnMut(&mut Option<ParseMode>),
@@ -791,6 +801,49 @@ mod tests {
 
     fn media() -> InputFile {
         InputFile::file_id("media".into())
+    }
+
+    #[test]
+    fn explicit_entities_suppress_default_mode_on_payloads_and_nested_media() {
+        let mut message = SendMessage::new("text");
+        message.entities = Some(Vec::new());
+        message.visit_parse_modes(set_default_parse_mode);
+        assert_eq!(message.parse_mode, None);
+        let mut media = InputMedia::Photo(InputMediaPhoto::new(media()).caption_entities([]));
+        visit_parse_modes_in_input_media(&mut media, &mut set_default_parse_mode);
+        let InputMedia::Photo(photo) = media else { unreachable!() };
+        assert_eq!(photo.parse_mode, None);
+    }
+
+    #[test]
+    fn guest_result_visits_replacement_text_not_ignored_media_caption() {
+        let result = InlineQueryResult::CachedPhoto(
+            InlineQueryResultCachedPhoto::new("id", "photo".into()).input_message_content(
+                InputMessageContent::Text(InputMessageContentText::new("text")),
+            ),
+        );
+        let mut answer = AnswerGuestQuery::new("query", result);
+        answer.visit_parse_modes(set_default_parse_mode);
+        let InlineQueryResult::CachedPhoto(photo) = answer.result else { unreachable!() };
+        let Some(InputMessageContent::Text(text)) = photo.input_message_content else {
+            unreachable!()
+        };
+        assert_eq!(text.parse_mode, Some(ParseMode::Html));
+        assert_eq!(photo.parse_mode, None);
+    }
+
+    #[test]
+    fn checklist_visits_task_text_without_explicit_entities() {
+        let mut checklist: InputChecklist = serde_json::from_value(serde_json::json!({
+            "title": "list", "title_entities": [], "tasks": [
+                {"id":1,"text":"default"}, {"id":2,"text":"explicit", "text_entities":[]}
+            ]
+        }))
+        .unwrap();
+        visit_parse_modes_in_checklist(&mut checklist, &mut set_default_parse_mode);
+        assert_eq!(checklist.parse_mode, None);
+        assert_eq!(checklist.tasks[0].parse_mode, Some(ParseMode::Html));
+        assert_eq!(checklist.tasks[1].parse_mode, None);
     }
 
     #[test]

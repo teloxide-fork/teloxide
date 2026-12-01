@@ -36,6 +36,13 @@ The dispatcher now limits the total number of queued and running updates, includ
 
 ### teloxide-core
 
+- [**BC**] `set_my_profile_photo` and `set_business_account_profile_photo` return `MultipartRequest`, not `JsonRequest`.
+- [**BC**] Pass `ChatId` to `set_game_score` and use `Seconds::from_seconds(value)` with the `send_poll` `open_period` setter. Widen typed invoice tips and Telegram-Star amounts in affected requests to `u64`.
+- [**BC**] Both `Bot::download_file_stream` and `net::download_file_stream` now yield `DownloadError` rather than raw reqwest errors. Use `DownloadError::Network` or `DownloadError::Io` when matching errors. The lower-level helper accepts only relative Telegram file paths; `Bot` reads local absolute paths for loopback API servers.
+- [**BC**] Match malformed responses with `RequestError::InvalidJson(error)` and use `error.raw_preview()` only when it is safe to inspect the response. Do not rely on `Display` or `Debug` to print it.
+- [**BC**] `Throttle::limits().await` and `Throttle::set_limits(...).await` now return a `Result`. Handle `RequestError::ThrottleWorkerStopped` and `ThrottleQueueFull` when sending throttled requests. Custom requester error types used with `Throttle` must support `From<RequestError>`.
+- [**BC**] The requester passed to `.erase()` or `ErasedRequester::new()` must now be `Send + Sync`. The erased requester can be shared between threads; its individual erased requests are still local.
+
 ## 0.18 -> 0.19
 
 ### teloxide
