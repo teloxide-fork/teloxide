@@ -17,6 +17,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An unwinding update-handler panic is logged without stopping the dispatcher.
 - Stopping a `StopToken` wakes all clones of its `StopFlag`.
 
+### Webhook and polling listeners
+
+- `webhooks::axum_no_setup` now requires an explicit secret token or `Options::without_secret_token_check()` for externally authenticated requests. [**BC**]
+- Webhook queues are bounded (128 updates by default, configurable with `Options::queue_capacity`); a full queue returns HTTP 503 so Telegram can retry.
+- A stopped webhook listener drains accepted updates and ends even if a shared Axum router stays live and receives no more requests.
+- `webhooks::axum` binds before registering the webhook and returns `AxumWebhookError` on bind or Telegram setup failures. [**BC**]
+- `webhooks::Options` must be constructed with `Options::new` and configured with its setters or public fields, rather than using struct literals. [**BC**]
+- Polling retries preserve `allowed_updates` until a request succeeds. Webhook setup accepts `Options::allowed_updates` for Telegram-side selection; dispatcher hints filter webhook updates locally when no explicit list is set.
+
 ## 0.19.1 - 2026-12-01
 
 ### Changed

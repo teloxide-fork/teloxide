@@ -9,6 +9,12 @@ Note that the list of required changes is not fully exhaustive and it may lack s
 
 The dispatcher now limits the total number of queued and running updates, including updates without a distribution key. The limit defaults to `worker_queue_size`. Set `DispatcherBuilder::max_pending_updates(n)` to tune this bound independently of each worker queue. Handlers must not rely on more than `n` later updates starting while they are still running.
 
+### Axum webhooks
+
+- `axum_no_setup` no longer accepts an unset secret by default. Supply the same token to `Options::secret_token` that you used when registering with Telegram (or call `get_or_gen_secret_token` before manual registration). Only use `Options::without_secret_token_check()` if requests are authenticated upstream. [**BC**]
+- `webhooks::axum` now returns `AxumWebhookError<R::Err>`. Handle `Bind(std::io::Error)` and `SetWebhook(R::Err)`, or propagate the wrapper. `axum_to_router` still reports only the requester error. [**BC**]
+- With `webhooks-axum` enabled, replace `Options` struct literals with `Options::new(address, url)` followed by builders or public field assignments. Without that feature, literals must set the new `allowed_updates` and `queue_capacity` fields; using `Options::new` works in both cases. [**BC**]
+
 ## 0.18 -> 0.19
 
 ### teloxide
