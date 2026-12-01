@@ -110,6 +110,7 @@ pub trait Storage<D> {
     #[must_use]
     fn erase(self: Arc<Self>) -> Arc<ErasedStorage<D>>
     where
+        D: 'static,
         Self: Sized + Send + Sync + 'static,
         Self::Error: std::error::Error + Send + Sync + 'static,
     {
@@ -191,7 +192,7 @@ fn from_sql_key((chat_id, scope): (i64, String)) -> DialogueKey {
 
 struct Eraser<S>(Arc<S>);
 
-impl<D, S> Storage<D> for Eraser<S>
+impl<D: 'static, S> Storage<D> for Eraser<S>
 where
     S: Storage<D> + Send + Sync + 'static,
     S::Error: std::error::Error + Send + Sync + 'static,
