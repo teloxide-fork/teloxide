@@ -1,8 +1,9 @@
-use super::{serializer::Serializer, Storage};
+use super::{serializer::Serializer, Storage, StorageKeysError};
 use futures::future::BoxFuture;
 use serde::{de::DeserializeOwned, Serialize};
 use sqlx::{sqlite::SqlitePool, Executor};
 use std::{
+    collections::HashSet,
     convert::Infallible,
     fmt::{Debug, Display},
     str,
@@ -119,6 +120,18 @@ where
                 .await?
                 .map(|d| self.serializer.deserialize(&d).map_err(SqliteStorageError::SerdeError))
                 .transpose()
+        })
+    }
+
+    fn keys(
+        self: Arc<Self>,
+    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        Box::pin(async move {
+            let ids = sqlx::query_scalar("SELECT chat_id FROM teloxide_dialogues")
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|err| StorageKeysError::Backend(SqliteStorageError::from(err)))?;
+            Ok(ids.into_iter().map(ChatId).collect())
         })
     }
 }
