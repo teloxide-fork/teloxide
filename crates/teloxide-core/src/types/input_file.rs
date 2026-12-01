@@ -17,6 +17,7 @@ use tokio_util::codec::{Decoder, FramedRead};
 use std::{
     borrow::Cow, convert::Infallible, fmt, future::Future, io, iter, mem, path::PathBuf, pin::Pin,
     sync::Arc, task,
+    hash::{Hash, Hasher},
 };
 
 use crate::types::{self, InputSticker};
@@ -43,6 +44,36 @@ enum InnerFile {
 }
 
 use InnerFile::*;
+
+// The attachment id is assigned during serialization and is not file identity.
+impl PartialEq for InputFile {
+    fn eq(&self, other: &Self) -> bool {
+        self.file_name == other.file_name && match (&self.inner, &other.inner) {
+            (Url(a), Url(b)) => a == b,
+            (FileId(a), FileId(b)) => a == b,
+            (File(a), File(b)) => a == b,
+            (Bytes(a), Bytes(b)) => a == b,
+            (Read(a), Read(b)) => Arc::ptr_eq(&a.inner, &b.inner),
+            _ => false,
+        }
+    }
+}
+
+impl Eq for InputFile {}
+
+impl Hash for InputFile {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.file_name.hash(state);
+        mem::discriminant(&self.inner).hash(state);
+        match &self.inner {
+            Url(url) => url.hash(state),
+            FileId(id) => id.hash(state),
+            File(path) => path.hash(state),
+            Bytes(bytes) => bytes.hash(state),
+            Read(read) => Arc::as_ptr(&read.inner).cast::<()>().hash(state),
+        }
+    }
+}
 
 impl InputFile {
     /// Creates an `InputFile` from an url.
@@ -441,5 +472,38 @@ impl InputFileLike for types::InputStoryContent {
             types::InputStoryContent::Photo(photo) => photo.photo.move_into(into),
             types::InputStoryContent::Video(video) => video.video.move_into(into),
         }
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    #[test]
+    fn input_file_equality_and_hash_ignore_attachment_ids() {
+        let hash = |file: &InputFile| {
+            let mut state = std::collections::hash_map::DefaultHasher::new();
+            file.hash(&mut state);
+            state.finish()
+        };
+        for file in [
+            InputFile::url("https://example.com/photo.jpg".parse().unwrap()),
+            InputFile::file_id("photo-id".into()),
+            InputFile::file("./photo.jpg"),
+            InputFile::memory(&b"photo"[..]),
+            InputFile::read(tokio::io::empty()),
+        ] {
+            let clone = file.clone();
+            let _ = file.id();
+            let _ = clone.id();
+            assert_eq!(file, clone);
+            assert_eq!(hash(&file), hash(&clone));
+            assert_ne!(file, clone.file_name("different.jpg"));
+        }
+        let first = InputFile::memory(&b"photo"[..]);
+        let second = InputFile::memory(b"photo".to_vec());
+        assert_eq!(first, second);
+        assert_eq!(hash(&first), hash(&second));
+        assert_ne!(InputFile::read(tokio::io::empty()), InputFile::read(tokio::io::empty()));
     }
 }
