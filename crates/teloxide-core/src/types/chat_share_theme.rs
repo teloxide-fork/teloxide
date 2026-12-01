@@ -27,7 +27,7 @@ pub struct ChatShareThemeEmoji {
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct ChatShareThemeUniqueGift {
     /// The unique gift used for the theme.
-    pub gift: UniqueGift,
+    pub gift: Box<UniqueGift>,
 }
 
 /// A regular or custom emoji.
