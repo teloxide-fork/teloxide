@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `Storage::keys` to enumerate dialogue chat IDs in built-in storages. Existing custom storages can opt in by overriding the default implementation ([#1423](https://github.com/teloxide/teloxide/pull/1423)).
+- `Bot::update_stream()` for receiving Telegram updates as a `futures::Stream` without a dispatcher. Existing update listeners, including webhooks, can also be wrapped in `UpdateStream` ([#1473](https://github.com/teloxide/teloxide/pull/1473)).
 
 ### Changed
 

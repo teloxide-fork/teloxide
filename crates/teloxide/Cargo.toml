@@ -97,7 +97,7 @@ serde = { version = "1.0", features = ["derive"] }
 
 dptree = "0.5.1"
 
-tokio = { version = "1.39", features = ["fs", "rt-multi-thread"] }
+tokio = { version = "1.39", features = ["fs", "macros", "rt-multi-thread"] }
 tokio-util = "0.7"
 tokio-stream = "0.1.8"
 
@@ -247,6 +247,10 @@ required-features = ["ctrlc_handler"]
 
 [[example]]
 name = "throw_dice"
+required-features = ["ctrlc_handler"]
+
+[[example]]
+name = "update_stream"
 required-features = ["ctrlc_handler"]
 
 [[example]]
