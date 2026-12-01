@@ -214,3 +214,43 @@ impl From<&Recipient> for ChatIdHash {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{requests::Request, Bot};
+
+    #[tokio::test]
+    async fn forum_edit_delete_and_pin_requests_are_throttled_by_chat() {
+        async fn assert_queued<R: Request>(
+            request: ThrottlingRequest<R>,
+            queue: &mut mpsc::Receiver<(ChatIdHash, RequestLock)>,
+            chat: ChatId,
+        ) where
+            ThrottlingRequest<R>: Request,
+        {
+            assert!(futures::poll!(std::pin::pin!(request.send())).is_pending());
+            let (queued_chat, _lock) = queue.try_recv().expect("request must enter throttle queue");
+            assert_eq!(queued_chat, ChatIdHash::Id(chat));
+        }
+
+        // Drive requests as far as the queue without releasing them to the network.
+        let (tx, mut queue) = mpsc::channel(1);
+        let (info_tx, _) = mpsc::channel(1);
+        let bot = Throttle { bot: Bot::new("123:test"), queue: tx, info_tx };
+        let chat = ChatId(-1000000000001);
+        let message = MessageId(10);
+        let thread = ThreadId(message);
+        let media = InputMedia::Photo(InputMediaPhoto::new(InputFile::file_id("photo".into())));
+
+        assert_queued(bot.create_forum_topic(chat, "topic"), &mut queue, chat).await;
+        assert_queued(bot.edit_forum_topic(chat, thread), &mut queue, chat).await;
+        assert_queued(bot.delete_forum_topic(chat, thread), &mut queue, chat).await;
+        assert_queued(bot.pin_chat_message(chat, message), &mut queue, chat).await;
+        assert_queued(bot.edit_message_text(chat, message), &mut queue, chat).await;
+        assert_queued(bot.edit_message_caption(chat, message), &mut queue, chat).await;
+        assert_queued(bot.edit_message_media(chat, message, media), &mut queue, chat).await;
+        assert_queued(bot.delete_message(chat, message), &mut queue, chat).await;
+        assert_queued(bot.delete_messages(chat, [message]), &mut queue, chat).await;
+    }
+}
