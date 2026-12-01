@@ -9104,7 +9104,10 @@
           "type_info": {
             "type": "integer",
             "enumeration": [
-              86400
+              21600,
+              43200,
+              86400,
+              172800
             ]
           }
         },
@@ -9214,7 +9217,10 @@
           "type_info": {
             "type": "integer",
             "enumeration": [
-              86400
+              21600,
+              43200,
+              86400,
+              172800
             ]
           }
         },
@@ -11261,6 +11267,7 @@
           "type_info": {
             "type": "string",
             "enumeration": [
+              "regular",
               "mask",
               "custom_emoji"
             ]
@@ -16568,10 +16575,7 @@
           "required": true,
           "type_info": {
             "type": "string",
-            "enumeration": [
-              "h265",
-              "av01"
-            ]
+            "enumeration": []
           }
         },
         {
@@ -20415,11 +20419,7 @@
           "required": false,
           "type_info": {
             "type": "string",
-            "enumeration": [
-              "game",
-              "gay",
-              "bot"
-            ]
+            "enumeration": []
           }
         }
       ],
@@ -27728,6 +27728,17 @@
         {
           "type": "reference",
           "reference": "RichTextReferenceLink"
+        },
+        {
+          "type": "string",
+          "enumeration": []
+        },
+        {
+          "type": "array",
+          "array": {
+            "type": "reference",
+            "reference": "RichText"
+          }
         }
       ],
       "documentation_link": "https://core.telegram.org/bots/api#richtext"
@@ -28764,7 +28775,8 @@
               "a",
               "A",
               "i",
-              "I"
+              "I",
+              "1"
             ]
           }
         }
@@ -29845,7 +29857,8 @@
               "a",
               "A",
               "i",
-              "I"
+              "I",
+              "1"
             ]
           }
         }
