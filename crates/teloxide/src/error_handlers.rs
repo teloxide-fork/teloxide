@@ -14,7 +14,6 @@ pub trait ErrorHandler<E> {
     ///
     /// The map may be empty. Use [`DependencyMap::try_get`] if a dependency
     /// might not be present.
-    #[must_use]
     fn handle_error(self: Arc<Self>, error: E, deps: DependencyMap) -> BoxFuture<'static, ()>;
 }
 
@@ -59,7 +58,6 @@ where
 /// ```
 pub trait OnError<E> {
     /// Handles errors with `eh`, passing an empty dependency map.
-    #[must_use]
     fn on_error<'a, Eh>(self, eh: Arc<Eh>) -> BoxFuture<'a, ()>
     where
         Self: 'a,
@@ -67,7 +65,6 @@ pub trait OnError<E> {
         Arc<Eh>: 'a;
 
     /// A shortcut for `.on_error(LoggingErrorHandler::new())`.
-    #[must_use]
     fn log_on_error<'a>(self) -> BoxFuture<'a, ()>
     where
         Self: Sized + 'a,
