@@ -7,7 +7,7 @@
 //!```toml
 //! teloxide-core = { package = "teloxide-fork-core", version = "0.14.0" }
 //! ```
-//! _Compiler support: requires rustc 1.88+_.
+//! _Compiler support: requires rustc 1.89+_.
 //!
 //! ```
 //! # async {

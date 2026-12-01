@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `WriteAccessAllowed::inviter` for invitations sent by the bot owner
   - Expandable rich quotations now hold blocks instead of text, including file uploads nested in outgoing quotes [**BC**]
 
+### Changed
+
+- MSRV (Minimal Supported Rust Version) was bumped from `1.88` to `1.89` [**BC**]
+
 ### Fixed
 
 - Deserialize media without `mime_type` and suggested posts without `send_date`.
