@@ -1,4 +1,4 @@
-use std::{any::TypeId, sync::Arc, time::Duration};
+use std::{any::TypeId, time::Duration};
 
 use reqwest::{
     header::{HeaderValue, CONTENT_TYPE},
@@ -16,7 +16,7 @@ pub async fn request_multipart<T>(
     api_url: reqwest::Url,
     method_name: &str,
     params: reqwest::multipart::Form,
-    _timeout_hint: Option<Duration>,
+    timeout_hint: Option<Duration>,
 ) -> ResponseResult<T>
 where
     T: DeserializeOwned + 'static,
@@ -34,15 +34,14 @@ where
     // [#460]: https://github.com/teloxide/teloxide/issues/460
     let method_name = method_name.trim_end_matches("Inline");
 
-    let request = client
+    let mut request = client
         .post(crate::net::method_url(api_url, token, method_name))
         .multipart(params)
         .build()?;
 
-    // FIXME: uncomment this, when reqwest starts setting default timeout early
-    // if let Some(timeout) = timeout_hint {
-    //     *request.timeout_mut().get_or_insert(Duration::ZERO) += timeout;
-    // }
+    if let Some(timeout) = timeout_hint {
+        *request.timeout_mut() = Some(timeout.saturating_add(super::REQUEST_TIMEOUT));
+    }
 
     let response = client.execute(request).await?;
 
@@ -55,7 +54,7 @@ pub async fn request_json<T>(
     api_url: reqwest::Url,
     method_name: &str,
     params: Vec<u8>,
-    _timeout_hint: Option<Duration>,
+    timeout_hint: Option<Duration>,
 ) -> ResponseResult<T>
 where
     T: DeserializeOwned + 'static,
@@ -73,16 +72,15 @@ where
     // [#460]: https://github.com/teloxide/teloxide/issues/460
     let method_name = method_name.trim_end_matches("Inline");
 
-    let request = client
+    let mut request = client
         .post(crate::net::method_url(api_url, token, method_name))
         .header(CONTENT_TYPE, HeaderValue::from_static("application/json"))
         .body(params)
         .build()?;
 
-    // FIXME: uncomment this, when reqwest starts setting default timeout early
-    // if let Some(timeout) = timeout_hint {
-    //     *request.timeout_mut().get_or_insert(Duration::ZERO) += timeout;
-    // }
+    if let Some(timeout) = timeout_hint {
+        *request.timeout_mut() = Some(timeout.saturating_add(super::REQUEST_TIMEOUT));
+    }
 
     let response = client.execute(request).await?;
 
@@ -156,7 +154,7 @@ where
 
             response
         })
-        .map_err(|source| RequestError::InvalidJson { source: Arc::new(source), raw: text.into() })?
+        .map_err(|source| RequestError::InvalidJson(crate::errors::InvalidJson::new(source, text)))?
         .into()
 }
 
@@ -169,6 +167,17 @@ mod tests {
         types::{ChatId, Seconds, True, Update, UpdateId, UpdateKind},
         ApiError, RequestError,
     };
+
+    #[test]
+    fn invalid_json_does_not_expose_response_content() {
+        let text = format!(r#"{{"ok":true,"result":"secret{}"}}"#, "💣".repeat(400));
+        let error = deserialize_response::<True>(text).unwrap_err();
+        assert!(!format!("{error} {error:?}").contains("secret"));
+        let RequestError::InvalidJson(error) = error else { panic!("wrong error") };
+        assert!(error.raw_preview().contains("secret"));
+        assert!(error.raw_preview().len() <= 1024);
+        assert!(std::error::Error::source(&error).is_none());
+    }
 
     #[test]
     fn smoke_ok() {
