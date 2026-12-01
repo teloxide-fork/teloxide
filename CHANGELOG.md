@@ -6,19 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Added
+
+- Support routing subscription updates via `Update::filter_subscription()` and requesting them with `AllowedUpdate::Subscription` [**BC**].
+
 ### Changed
 
 - [**BC**] The minimum supported Rust version is now 1.94.
 - [**BC**] Since 0.19.1, `teloxide` uses `dptree-fork` 0.7 instead of upstream `dptree`. Use `teloxide::dptree` or declare `dptree = { package = "dptree-fork", version = "0.7" }`.
 - [**BC**] SQL dialogue storages use SQLx 0.9. SQLite and PostgreSQL storage features now enable only their respective databases; the bundled SQLite version is patched.
-
 - Dispatcher backpressures the listener at a global limit on queued and running updates. The limit defaults to `worker_queue_size` and can be set independently with `max_pending_updates`. [**BC**]
 - Shutdown requests and completions are no longer lost. Cancelling a dispatch run stops its listener, aborts its workers, and lets the dispatcher run again.
 - An unwinding update-handler panic is logged without stopping the dispatcher.
 - Stopping a `StopToken` wakes all clones of its `StopFlag`.
-
-### Webhook and polling listeners
-
 - `webhooks::axum_no_setup` now requires an explicit secret token or `Options::without_secret_token_check()` for externally authenticated requests. [**BC**]
 - Webhook queues are bounded (128 updates by default, configurable with `Options::queue_capacity`); a full queue returns HTTP 503 so Telegram can retry.
 - A stopped webhook listener drains accepted updates and ends even if a shared Axum router stays live and receives no more requests.
@@ -32,13 +32,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Initialize missing dialogue states without overwriting concurrent updates. `TELOXIDE_DIALOGUE_BEHAVIOUR=default` only replaces states that fail deserialization. [**BC**]
 - Preserve the business connection in message helpers for Telegram methods that accept it.
 - Stop Star transaction pagination on an empty page, advance by actual page length, and yield request errors instead of swallowing them. [**BC**]
-
-### Added
-
-- Support routing subscription updates via `Update::filter_subscription()` and requesting them with `AllowedUpdate::Subscription` [**BC**].
-
-### Fixed
-
 - Preserve dependency requirements and outcomes when wrapping a dispatcher handler in a tracing span [**BC**].
 - Escape plain text when rendering as HTML or MarkdownV2 [**BC**], escape HTML attributes, and preserve MarkdownV2 blockquote line breaks with emoji.
 - Return Bot API-compatible names and descriptions from derived `BotCommands::bot_commands()` [**BC**].
