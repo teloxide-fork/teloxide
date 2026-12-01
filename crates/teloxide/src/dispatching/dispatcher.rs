@@ -5,17 +5,15 @@ use crate::{
     },
     error_handlers::{ErrorHandler, LoggingErrorHandler},
     requests::{Request, Requester},
-    stop::StopToken,
     types::{Update, UpdateKind},
     update_listeners::{self, UpdateListener},
 };
 
 use dptree::di::DependencyMap;
-use either::Either;
-use futures::{
-    future::{self, BoxFuture},
-    stream::FuturesUnordered,
-    FutureExt as _, StreamExt as _,
+use futures::{future::BoxFuture, stream::FuturesUnordered, FutureExt as _, StreamExt as _};
+use tokio::{
+    sync::{mpsc, OwnedSemaphorePermit, Semaphore},
+    task::JoinHandle,
 };
 use tokio_stream::wrappers::ReceiverStream;
 
@@ -25,9 +23,9 @@ use std::{
     future::Future,
     hash::Hash,
     ops::{ControlFlow, Deref},
-    pin::pin,
+    panic::AssertUnwindSafe,
     sync::{
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicUsize, Ordering},
         Arc,
     },
 };
@@ -45,6 +43,7 @@ pub struct DispatcherBuilder<R, Err, Key> {
     ctrlc_handler: bool,
     distribution_f: fn(&Update) -> Option<Key>,
     worker_queue_size: usize,
+    max_pending_updates: Option<usize>,
 }
 
 impl<R, Err, Key> DispatcherBuilder<R, Err, Key>
@@ -110,6 +109,17 @@ where
         Self { worker_queue_size: size, ..self }
     }
 
+    /// Sets the global maximum number of queued and running updates, across
+    /// both keyed and unkeyed workers. Defaults to the worker queue size.
+    ///
+    /// When all slots are occupied, the dispatcher stops reading updates from
+    /// its listener until a slot becomes available. This includes reading
+    /// buffered updates during graceful shutdown.
+    #[must_use]
+    pub fn max_pending_updates(self, limit: usize) -> Self {
+        Self { max_pending_updates: Some(limit), ..self }
+    }
+
     /// Specifies the stack size available to the dispatcher.
     ///
     /// By default, it's 8 * 1024 * 1024 bytes (8 MiB).
@@ -137,8 +147,8 @@ where
     /// be run in sequence (while still being processed concurrently with the
     /// updates with different distribution keys).
     ///
-    /// Updates for which `f` returns `None` will always be processed in
-    /// parallel.
+    /// Updates for which `f` returns `None` can run concurrently, subject to
+    /// [`Self::max_pending_updates`].
     ///
     /// ## Default distribution function
     ///
@@ -191,6 +201,7 @@ where
             ctrlc_handler,
             distribution_f: _,
             worker_queue_size,
+            max_pending_updates,
         } = self;
 
         DispatcherBuilder {
@@ -202,6 +213,7 @@ where
             ctrlc_handler,
             distribution_f: f,
             worker_queue_size,
+            max_pending_updates,
         }
     }
 
@@ -209,7 +221,8 @@ where
     ///
     /// ## Panics
     /// This function will panic at run-time if [`dptree`] fails to type-check
-    /// the provided handler. An appropriate error message will be emitted.
+    /// the provided handler, or if a queue limit is zero or exceeds Tokio's
+    /// semaphore limit.
     #[must_use]
     pub fn build(self) -> Dispatcher<R, Err, Key> {
         let Self {
@@ -221,7 +234,18 @@ where
             distribution_f,
             worker_queue_size,
             ctrlc_handler,
+            max_pending_updates,
         } = self;
+
+        let max_pending_updates = max_pending_updates.unwrap_or(worker_queue_size);
+        assert!(
+            (1..=Semaphore::MAX_PERMITS).contains(&worker_queue_size),
+            "worker_queue_size must be in 1..=Semaphore::MAX_PERMITS"
+        );
+        assert!(
+            (1..=Semaphore::MAX_PERMITS).contains(&max_pending_updates),
+            "max_pending_updates must be in 1..=Semaphore::MAX_PERMITS"
+        );
 
         dptree::type_check(
             handler.sig(),
@@ -245,10 +269,7 @@ where
             state: ShutdownToken::new(),
             distribution_f,
             worker_queue_size,
-            workers: HashMap::new(),
-            default_worker: None,
-            current_number_of_active_workers: Default::default(),
-            max_number_of_active_workers: Default::default(),
+            max_pending_updates,
         };
 
         #[cfg(feature = "ctrlc_handler")]
@@ -285,22 +306,54 @@ pub struct Dispatcher<R, Err, Key> {
 
     distribution_f: fn(&Update) -> Option<Key>,
     worker_queue_size: usize,
-    current_number_of_active_workers: Arc<AtomicU32>,
-    max_number_of_active_workers: Arc<AtomicU32>,
-    // Tokio TX channel parts associated with chat IDs that consume updates sequentially.
-    workers: HashMap<Key, Worker>,
-    // The default TX part that consume updates concurrently.
-    default_worker: Option<Worker>,
+    max_pending_updates: usize,
 
     error_handler: Arc<dyn ErrorHandler<Err> + Send + Sync>,
 
     state: ShutdownToken,
 }
 
+struct Workers<Key> {
+    // Tokio TX channel parts associated with chat IDs that consume updates sequentially.
+    workers: HashMap<Key, Worker>,
+    // The default TX part that consume updates concurrently.
+    default_worker: Option<Worker>,
+}
+
+impl<Key> Default for Workers<Key> {
+    fn default() -> Self {
+        Self { workers: HashMap::new(), default_worker: None }
+    }
+}
+
 struct Worker {
-    tx: tokio::sync::mpsc::Sender<Update>,
-    handle: tokio::task::JoinHandle<()>,
-    is_waiting: Arc<AtomicBool>,
+    tx: mpsc::Sender<PendingUpdate>,
+    handle: WorkerTask,
+    pending: Arc<AtomicUsize>,
+}
+
+struct PendingUpdate {
+    update: Update,
+    permit: OwnedSemaphorePermit,
+}
+
+struct WorkerTask(JoinHandle<()>);
+
+impl Drop for WorkerTask {
+    fn drop(&mut self) {
+        self.0.abort();
+    }
+}
+
+impl Future for WorkerTask {
+    type Output = Result<(), tokio::task::JoinError>;
+
+    fn poll(
+        mut self: std::pin::Pin<&mut Self>,
+        cx: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Self::Output> {
+        std::pin::Pin::new(&mut self.0).poll(cx)
+    }
 }
 
 // TODO: it is allowed to return message as response on telegram request in
@@ -335,6 +388,7 @@ where
             error_handler: LoggingErrorHandler::new(),
             ctrlc_handler: false,
             worker_queue_size: DEFAULT_WORKER_QUEUE_SIZE,
+            max_pending_updates: None,
             distribution_f: default_distribution_function,
         }
     }
@@ -420,8 +474,7 @@ where
         log::debug!("hinting allowed updates: {allowed_updates:?}");
         update_listener.hint_allowed_updates(&mut allowed_updates.into_iter());
 
-        let stop_token = Some(update_listener.stop_token());
-        self.start_listening(update_listener, update_listener_error_handler, stop_token).await;
+        self.start_listening(update_listener, update_listener_error_handler).await;
 
         Ok(())
     }
@@ -430,58 +483,48 @@ where
         &'a mut self,
         mut update_listener: UListener,
         update_listener_error_handler: Arc<Eh>,
-        mut stop_token: Option<StopToken>,
     ) where
         UListener: UpdateListener + 'a,
         Eh: ErrorHandler<UListener::Err> + 'a,
         UListener::Err: Debug,
     {
-        self.state.start_dispatching();
+        let _run = self.state.start_dispatching(update_listener.stop_token());
+        let mut workers = Workers::default();
+        let capacity = Arc::new(Semaphore::new(self.max_pending_updates));
 
         let stream = update_listener.as_stream();
         tokio::pin!(stream);
 
         loop {
-            self.remove_inactive_workers_if_needed().await;
-
-            let res = future::select(stream.next(), pin!(self.state.wait_for_changes()))
-                .map(either)
-                .await
-                .map_either(|l| l.0, |r| r.0);
-
-            match res {
-                Either::Left(upd) => match upd {
-                    Some(upd) => self.process_update(upd, &update_listener_error_handler).await,
-                    None => break,
-                },
-                Either::Right(()) => {
-                    if self.state.is_shutting_down() {
-                        if let Some(token) = stop_token.take() {
-                            log::debug!("Start shutting down dispatching...");
-                            token.stop();
-                        }
-                    }
-                }
+            let permit = Arc::clone(&capacity).acquire_owned().await.expect("semaphore not closed");
+            if workers.workers.len() >= self.max_pending_updates {
+                // A zero count means that the worker has processed every
+                // update sent to it, so it can be discarded without reordering.
+                workers.workers.retain(|_, worker| worker.pending.load(Ordering::Acquire) != 0);
             }
+
+            let Some(update) = stream.next().await else { break };
+            self.process_update(update, &update_listener_error_handler, &mut workers, permit).await;
         }
 
-        self.workers
+        workers
+            .workers
             .drain()
             .map(|(_chat_id, worker)| worker.handle)
-            .chain(self.default_worker.take().map(|worker| worker.handle))
+            .chain(workers.default_worker.take().map(|worker| worker.handle))
             .collect::<FuturesUnordered<_>>()
             .for_each(|res| async {
                 res.expect("Failed to wait for a worker.");
             })
             .await;
-
-        self.state.done();
     }
 
     async fn process_update<LErr, LErrHandler>(
-        &mut self,
+        &self,
         update: Result<Update, LErr>,
         err_handler: &Arc<LErrHandler>,
+        workers: &mut Workers<Key>,
+        permit: OwnedSemaphorePermit,
     ) where
         LErrHandler: ErrorHandler<LErr>,
     {
@@ -497,7 +540,7 @@ where
                 }
 
                 let worker = match (self.distribution_f)(&upd) {
-                    Some(key) => self.workers.entry(key).or_insert_with(|| {
+                    Some(key) => workers.workers.entry(key).or_insert_with(|| {
                         let deps = self.dependencies.clone();
                         let handler = Arc::clone(&self.handler);
                         let default_handler = Arc::clone(&self.default_handler);
@@ -508,12 +551,10 @@ where
                             handler,
                             default_handler,
                             error_handler,
-                            Arc::clone(&self.current_number_of_active_workers),
-                            Arc::clone(&self.max_number_of_active_workers),
                             self.worker_queue_size,
                         )
                     }),
-                    None => self.default_worker.get_or_insert_with(|| {
+                    None => workers.default_worker.get_or_insert_with(|| {
                         let deps = self.dependencies.clone();
                         let handler = Arc::clone(&self.handler);
                         let default_handler = Arc::clone(&self.default_handler);
@@ -525,55 +566,15 @@ where
                             default_handler,
                             error_handler,
                             self.worker_queue_size,
+                            self.max_pending_updates,
                         )
                     }),
                 };
 
-                worker.tx.send(upd).await.expect("TX is dead");
+                worker.pending.fetch_add(1, Ordering::Relaxed);
+                worker.tx.send(PendingUpdate { update: upd, permit }).await.expect("TX is dead");
             }
             Err(err) => err_handler.clone().handle_error(err, self.dependencies.clone()).await,
-        }
-    }
-
-    async fn remove_inactive_workers_if_needed(&mut self) {
-        let workers = self.workers.len();
-        let max = self.max_number_of_active_workers.load(Ordering::Relaxed) as usize;
-
-        if workers <= max {
-            return;
-        }
-
-        self.remove_inactive_workers().await;
-    }
-
-    #[inline(never)] // Cold function.
-    async fn remove_inactive_workers(&mut self) {
-        let handles = self
-            .workers
-            .iter()
-            .filter(|(_, worker)| {
-                worker.tx.capacity() == self.worker_queue_size
-                    && worker.is_waiting.load(Ordering::Relaxed)
-            })
-            .map(|(k, _)| k)
-            .cloned()
-            .collect::<Vec<_>>()
-            .into_iter()
-            .map(|key| {
-                let Worker { tx, handle, .. } = self.workers.remove(&key).unwrap();
-
-                // Close channel, worker should stop almost immediately
-                // (it's been supposedly waiting on the channel)
-                drop(tx);
-
-                handle
-            });
-
-        for handle in handles {
-            // We must wait for worker to stop anyway, even though it should stop
-            // immediately. This helps in case if we've checked that the worker
-            // is waiting in between it received the update and set the flag.
-            let _ = handle.await;
         }
     }
 
@@ -612,27 +613,19 @@ fn spawn_worker<Err>(
     handler: Arc<UpdateHandler<Err>>,
     default_handler: DefaultHandler,
     error_handler: Arc<dyn ErrorHandler<Err> + Send + Sync>,
-    current_number_of_active_workers: Arc<AtomicU32>,
-    max_number_of_active_workers: Arc<AtomicU32>,
     queue_size: usize,
 ) -> Worker
 where
     Err: Send + Sync + 'static,
 {
-    let (tx, mut rx) = tokio::sync::mpsc::channel(queue_size);
-    let is_waiting = Arc::new(AtomicBool::new(true));
-    let is_waiting_local = Arc::clone(&is_waiting);
+    let (tx, mut rx) = mpsc::channel::<PendingUpdate>(queue_size);
+    let pending = Arc::new(AtomicUsize::new(0));
+    let worker_pending = Arc::clone(&pending);
 
     let deps = Arc::new(deps);
 
     let handle = tokio::spawn(async move {
-        while let Some(update) = rx.recv().await {
-            is_waiting_local.store(false, Ordering::Relaxed);
-            {
-                let current = current_number_of_active_workers.fetch_add(1, Ordering::Relaxed) + 1;
-                max_number_of_active_workers.fetch_max(current, Ordering::Relaxed);
-            }
-
+        while let Some(PendingUpdate { update, permit }) = rx.recv().await {
             let deps = Arc::clone(&deps);
             let handler = Arc::clone(&handler);
             let default_handler = Arc::clone(&default_handler);
@@ -640,12 +633,12 @@ where
 
             handle_update(update, deps, handler, default_handler, error_handler).await;
 
-            current_number_of_active_workers.fetch_sub(1, Ordering::Relaxed);
-            is_waiting_local.store(true, Ordering::Relaxed);
+            worker_pending.fetch_sub(1, Ordering::Release);
+            drop(permit);
         }
     });
 
-    Worker { tx, handle, is_waiting }
+    Worker { tx, handle: WorkerTask(handle), pending }
 }
 
 fn spawn_default_worker<Err>(
@@ -654,24 +647,35 @@ fn spawn_default_worker<Err>(
     default_handler: DefaultHandler,
     error_handler: Arc<dyn ErrorHandler<Err> + Send + Sync>,
     queue_size: usize,
+    max_pending_updates: usize,
 ) -> Worker
 where
     Err: Send + Sync + 'static,
 {
-    let (tx, rx) = tokio::sync::mpsc::channel(queue_size);
+    let (tx, rx) = mpsc::channel::<PendingUpdate>(queue_size);
+    let pending = Arc::new(AtomicUsize::new(0));
+    let worker_pending = Arc::clone(&pending);
 
     let deps = Arc::new(deps);
 
-    let handle = tokio::spawn(ReceiverStream::new(rx).for_each_concurrent(None, move |update| {
-        let deps = Arc::clone(&deps);
-        let handler = Arc::clone(&handler);
-        let default_handler = Arc::clone(&default_handler);
-        let error_handler = Arc::clone(&error_handler);
+    let handle = tokio::spawn(ReceiverStream::new(rx).for_each_concurrent(
+        max_pending_updates,
+        move |PendingUpdate { update, permit }| {
+            let deps = Arc::clone(&deps);
+            let handler = Arc::clone(&handler);
+            let default_handler = Arc::clone(&default_handler);
+            let error_handler = Arc::clone(&error_handler);
+            let worker_pending = Arc::clone(&worker_pending);
 
-        handle_update(update, deps, handler, default_handler, error_handler)
-    }));
+            async move {
+                handle_update(update, deps, handler, default_handler, error_handler).await;
+                worker_pending.fetch_sub(1, Ordering::Release);
+                drop(permit);
+            }
+        },
+    ));
 
-    Worker { tx, handle, is_waiting: Arc::new(AtomicBool::new(true)) }
+    Worker { tx, handle: WorkerTask(handle), pending }
 }
 
 async fn handle_update<Err>(
@@ -683,32 +687,170 @@ async fn handle_update<Err>(
 ) where
     Err: Send + Sync + 'static,
 {
-    let mut deps = deps.deref().clone();
-    deps.insert(update);
+    let id = update.id;
+    let result = AssertUnwindSafe(async move {
+        let mut deps = deps.deref().clone();
+        deps.insert(update);
 
-    match handler.dispatch(deps.clone()).await {
-        ControlFlow::Break(Ok(())) => {}
-        ControlFlow::Break(Err(err)) => error_handler.handle_error(err, deps).await,
-        ControlFlow::Continue(deps) => {
-            let update = deps.get();
-            (default_handler)(update).await;
+        match handler.dispatch(deps.clone()).await {
+            ControlFlow::Break(Ok(())) => {}
+            ControlFlow::Break(Err(err)) => error_handler.handle_error(err, deps).await,
+            ControlFlow::Continue(deps) => {
+                let update = deps.get();
+                (default_handler)(update).await;
+            }
         }
-    }
-}
+    })
+    .catch_unwind()
+    .await;
 
-fn either<L, R>(x: future::Either<L, R>) -> Either<L, R> {
-    match x {
-        future::Either::Left(l) => Either::Left(l),
-        future::Either::Right(r) => Either::Right(r),
+    if let Err(panic) = result {
+        let message = panic
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("non-string panic payload");
+        log::error!("Update handler panicked for update {id:?}: {message}");
     }
 }
 #[cfg(test)]
 mod tests {
-    use std::convert::Infallible;
+    use std::{convert::Infallible, pin::pin};
 
+    use futures::{future, stream};
     use teloxide_core::Bot;
 
     use super::*;
+    use crate::{
+        stop::{mk_stop_token, StopFlag, StopToken},
+        update_listeners::StatefulListener,
+    };
+
+    fn update(id: u32) -> Update {
+        serde_json::from_value(serde_json::json!({
+            "update_id": id,
+            "message": {"message_id": 1, "date": 0, "chat": {"id": 1, "type": "private"}}
+        }))
+        .unwrap()
+    }
+
+    fn listener(
+        updates: impl futures::Stream<Item = Result<Update, Infallible>> + Send + 'static,
+    ) -> (impl UpdateListener<Err = Infallible> + Send, StopFlag) {
+        let (token, flag) = mk_stop_token();
+        let stop = flag.clone();
+        let listener = StatefulListener::new(
+            (Some(updates.take_until(stop)), token),
+            |state: &mut (Option<_>, StopToken)| state.0.take().unwrap(),
+            |state: &mut (Option<_>, StopToken)| state.1.clone(),
+        );
+        (listener, flag)
+    }
+
+    #[tokio::test]
+    async fn cancelling_dispatch_aborts_workers_and_allows_another_run() {
+        let (started_tx, mut started_rx) = mpsc::unbounded_channel();
+        let handler = dptree::endpoint(move || {
+            let tx = started_tx.clone();
+            async move {
+                // Dropped when the in-flight handler is aborted.
+                let (alive_tx, alive_rx) = tokio::sync::oneshot::channel::<()>();
+                tx.send(alive_rx).unwrap();
+                let _alive = alive_tx;
+                future::pending::<Result<(), Infallible>>().await
+            }
+        });
+        let mut dispatcher = Dispatcher::builder(Bot::new(""), handler).build();
+        let shutdown = dispatcher.shutdown_token();
+        for draining in [false, true] {
+            let updates = stream::iter([Ok(update(1))]).chain(stream::poll_fn(move |_| {
+                if draining {
+                    std::task::Poll::Ready(None)
+                } else {
+                    std::task::Poll::Pending
+                }
+            }));
+            let (listener, flag) = listener(updates);
+
+            let completion;
+            let alive;
+            {
+                let mut run =
+                    pin!(dispatcher.start_listening(listener, LoggingErrorHandler::new()));
+                alive = tokio::select! {
+                    alive = started_rx.recv() => alive.unwrap(),
+                    () = &mut run => panic!("dispatcher returned before its worker finished"),
+                };
+                // Test cancellation both while receiving and while draining workers.
+                completion = draining.then(|| shutdown.shutdown().unwrap());
+            }
+            assert!(flag.is_stopped());
+            assert!(shutdown.shutdown().is_err());
+            if let Some(completion) = completion {
+                completion.await;
+            }
+            assert!(alive.await.is_err());
+        }
+
+        let (listener, _) = self::listener(stream::empty());
+        dispatcher.start_listening(listener, LoggingErrorHandler::new()).await;
+    }
+
+    #[tokio::test]
+    async fn blocked_keyless_handler_backpressures_the_listener() {
+        let (release_tx, release_rx) = tokio::sync::oneshot::channel();
+        let release = release_rx.map(|result| result.unwrap()).shared();
+        let (started_tx, mut started_rx) = mpsc::unbounded_channel();
+        let handler = dptree::endpoint(move |update: Update| {
+            let started_tx = started_tx.clone();
+            let release = release.clone();
+            async move {
+                started_tx.send(update.id.0).unwrap();
+                release.await;
+                Ok::<_, Infallible>(())
+            }
+        });
+        let mut dispatcher = Dispatcher::builder(Bot::new(""), handler)
+            .distribution_function(|_| None::<()>)
+            .worker_queue_size(1)
+            .build();
+
+        let reads = Arc::new(AtomicUsize::new(0));
+        let (listener, _) = listener(stream::iter((1..=8).map({
+            let reads = Arc::clone(&reads);
+            move |id| {
+                reads.fetch_add(1, Ordering::Relaxed);
+                Ok(update(id))
+            }
+        })));
+        let mut run = pin!(dispatcher.start_listening(listener, LoggingErrorHandler::new()));
+        tokio::select! {
+            id = started_rx.recv() => assert_eq!(id, Some(1)),
+            () = &mut run => panic!("dispatcher returned while a handler was blocked"),
+        }
+        assert!(futures::poll!(&mut run).is_pending());
+        assert_eq!(reads.load(Ordering::Relaxed), 1);
+        release_tx.send(()).unwrap();
+        run.await;
+        assert_eq!(reads.load(Ordering::Relaxed), 8);
+    }
+
+    #[tokio::test]
+    async fn worker_continues_after_handler_panic() {
+        let (handled_tx, mut handled_rx) = mpsc::unbounded_channel();
+        let handler = dptree::endpoint(move |update: Update| {
+            let handled_tx = handled_tx.clone();
+            async move {
+                assert_ne!(update.id.0, 1, "broken handler");
+                handled_tx.send(update.id.0).unwrap();
+                Ok::<_, Infallible>(())
+            }
+        });
+        let mut dispatcher = Dispatcher::builder(Bot::new(""), handler).build();
+        let (listener, _) = listener(stream::iter([Ok(update(1)), Ok(update(2))]));
+        dispatcher.start_listening(listener, LoggingErrorHandler::new()).await;
+        assert_eq!(handled_rx.try_recv(), Ok(2));
+    }
 
     #[tokio::test]
     async fn handler_error_receives_initial_dependencies() {
@@ -743,7 +885,7 @@ mod tests {
 
     #[tokio::test]
     async fn listener_error_receives_initial_dependencies_without_current_update() {
-        let mut dispatcher = Dispatcher::<_, Infallible, _>::builder(Bot::new(""), dptree::entry())
+        let dispatcher = Dispatcher::<_, Infallible, _>::builder(Bot::new(""), dptree::entry())
             .dependencies(dptree::deps!["configured"])
             .build();
         let error_handler = Arc::new(|err, deps: DependencyMap| async move {
@@ -751,7 +893,11 @@ mod tests {
             assert_eq!(*deps.try_get::<&str>().unwrap(), "configured");
             assert!(deps.try_get::<Update>().is_none());
         });
-        dispatcher.process_update(Err("listener failed"), &error_handler).await;
+        let mut workers = Workers::default();
+        let permit = Arc::new(Semaphore::new(1)).try_acquire_owned().unwrap();
+        dispatcher
+            .process_update(Err("listener failed"), &error_handler, &mut workers, permit)
+            .await;
     }
 
     #[tokio::test]

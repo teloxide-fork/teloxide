@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+- Dispatcher backpressures the listener at a global limit on queued and running updates. The limit defaults to `worker_queue_size` and can be set independently with `max_pending_updates`. [**BC**]
+- Shutdown requests and completions are no longer lost. Cancelling a dispatch run stops its listener, aborts its workers, and lets the dispatcher run again.
+- An unwinding update-handler panic is logged without stopping the dispatcher.
+- Stopping a `StopToken` wakes all clones of its `StopFlag`.
+
 ## 0.19.1 - 2026-12-01
 
 ### Changed

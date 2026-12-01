@@ -1,90 +1,69 @@
 use std::{
     fmt,
     future::Future,
-    sync::{
-        atomic::{AtomicU8, Ordering},
-        Arc,
-    },
+    sync::{Arc, Mutex},
 };
 
-use tokio::sync::Notify;
+use tokio_util::sync::CancellationToken;
 
-/// A token which used to shutdown [`Dispatcher`].
+use crate::stop::StopToken;
+
+/// A token used to shut down a [`Dispatcher`].
 ///
 /// [`Dispatcher`]: crate::dispatching::Dispatcher
 #[derive(Clone)]
-pub struct ShutdownToken {
-    // FIXME: use a single arc
-    dispatcher_state: Arc<DispatcherState>,
-    shutdown_notify_back: Arc<Notify>,
+pub struct ShutdownToken(Arc<Mutex<Option<ActiveRun>>>);
+
+#[derive(Clone)]
+struct ActiveRun {
+    listener: StopToken,
+    finished: CancellationToken,
 }
 
 /// This error is returned from [`ShutdownToken::shutdown`] when trying to
-/// shutdown an idle [`Dispatcher`].
+/// shut down an idle [`Dispatcher`].
 ///
 /// [`Dispatcher`]: crate::dispatching::Dispatcher
 #[derive(Debug)]
 pub struct IdleShutdownError;
 
 impl ShutdownToken {
-    /// Tries to shutdown dispatching.
+    /// Signals the update listener to stop. The returned future resolves once
+    /// this dispatch run has ended, even if it ended before the future was
+    /// polled.
     ///
     /// Returns an error if the dispatcher is idle at the moment.
     ///
     /// If you don't need to wait for shutdown, the returned future can be
     /// ignored.
     pub fn shutdown(&self) -> Result<impl Future<Output = ()> + '_, IdleShutdownError> {
-        match shutdown_inner(&self.dispatcher_state) {
-            Ok(()) | Err(Ok(AlreadyShuttingDown)) => Ok(async move {
-                log::info!("Trying to shutdown the dispatcher...");
-                self.shutdown_notify_back.notified().await
-            }),
-            Err(Err(err)) => Err(err),
-        }
+        let run = self.0.lock().unwrap().clone().ok_or(IdleShutdownError)?;
+        run.listener.stop();
+        Ok(run.finished.cancelled_owned())
     }
 
     pub(crate) fn new() -> Self {
-        Self {
-            dispatcher_state: Arc::new(DispatcherState {
-                inner: AtomicU8::new(ShutdownState::Idle as _),
-                notify: <_>::default(),
-            }),
-            shutdown_notify_back: <_>::default(),
-        }
+        Self(Arc::new(Mutex::new(None)))
     }
 
-    pub(crate) async fn wait_for_changes(&self) {
-        self.dispatcher_state.notify.notified().await;
+    pub(crate) fn start_dispatching(&self, listener: StopToken) -> DispatchRunGuard {
+        let mut active = self.0.lock().unwrap();
+        assert!(active.is_none(), "Dispatching is already running");
+        *active = Some(ActiveRun { listener, finished: CancellationToken::new() });
+        DispatchRunGuard { state: self.clone() }
     }
+}
 
-    pub(crate) fn start_dispatching(&self) {
-        if let Err(actual) =
-            self.dispatcher_state.compare_exchange(ShutdownState::Idle, ShutdownState::Running)
-        {
-            panic!(
-                "Dispatching is already running: expected `{:?}` state, found `{:?}`",
-                ShutdownState::Idle,
-                actual
-            );
-        }
-    }
+/// Ends the run on normal completion, cancellation or unwinding.
+pub(crate) struct DispatchRunGuard {
+    state: ShutdownToken,
+}
 
-    pub(crate) fn is_shutting_down(&self) -> bool {
-        matches!(self.dispatcher_state.load(), ShutdownState::ShuttingDown)
-    }
-
-    pub(crate) fn done(&self) {
-        if self.is_shutting_down() {
-            // Stopped because of a `shutdown` call.
-
-            // Notify `shutdown`s that we finished
-            self.shutdown_notify_back.notify_waiters();
-            log::info!("Dispatching has been shut down.");
-        } else {
-            log::info!("Dispatching has been stopped (listener returned `None`).");
-        }
-
-        self.dispatcher_state.store(ShutdownState::Idle);
+impl Drop for DispatchRunGuard {
+    fn drop(&mut self) {
+        let run = self.state.0.lock().unwrap().take().expect("dispatch run is active");
+        run.listener.stop();
+        run.finished.cancel();
     }
 }
 
@@ -96,72 +75,30 @@ impl fmt::Display for IdleShutdownError {
 
 impl std::error::Error for IdleShutdownError {}
 
-struct DispatcherState {
-    inner: AtomicU8,
-    notify: Notify,
-}
+#[cfg(test)]
+mod tests {
+    use futures::FutureExt;
 
-impl DispatcherState {
-    // Ordering::Relaxed: only one atomic variable, nothing to synchronize.
-    fn load(&self) -> ShutdownState {
-        ShutdownState::from_u8(self.inner.load(Ordering::Relaxed))
-    }
+    use super::*;
+    use crate::stop::mk_stop_token;
 
-    fn store(&self, new: ShutdownState) {
-        self.inner.store(new as _, Ordering::Relaxed);
-        self.notify.notify_waiters();
-    }
+    #[test]
+    fn shutdown_request_and_completion_are_persistent_and_run_specific() {
+        let token = ShutdownToken::new();
+        let (stop, flag) = mk_stop_token();
+        let run = token.start_dispatching(stop);
+        let first = token.shutdown().unwrap();
+        let second = token.shutdown().unwrap();
+        assert!(flag.is_stopped());
+        drop(run);
+        assert!(token.shutdown().is_err());
 
-    fn compare_exchange(
-        &self,
-        current: ShutdownState,
-        new: ShutdownState,
-    ) -> Result<ShutdownState, ShutdownState> {
-        self.inner
-            .compare_exchange(current as _, new as _, Ordering::Relaxed, Ordering::Relaxed)
-            .map(ShutdownState::from_u8)
-            .map_err(ShutdownState::from_u8)
-            // FIXME: `Result::inspect` when :(
-            .inspect(|_| self.notify.notify_waiters())
-    }
-}
-
-#[repr(u8)]
-#[derive(Debug)]
-enum ShutdownState {
-    Running,
-    ShuttingDown,
-    Idle,
-}
-
-impl ShutdownState {
-    fn from_u8(n: u8) -> Self {
-        const RUNNING: u8 = ShutdownState::Running as u8;
-        const SHUTTING_DOWN: u8 = ShutdownState::ShuttingDown as u8;
-        const IDLE: u8 = ShutdownState::Idle as u8;
-
-        match n {
-            RUNNING => ShutdownState::Running,
-            SHUTTING_DOWN => ShutdownState::ShuttingDown,
-            IDLE => ShutdownState::Idle,
-            _ => unreachable!(),
-        }
-    }
-}
-
-struct AlreadyShuttingDown;
-
-fn shutdown_inner(
-    state: &DispatcherState,
-) -> Result<(), Result<AlreadyShuttingDown, IdleShutdownError>> {
-    use ShutdownState::*;
-
-    let res = state.compare_exchange(Running, ShuttingDown);
-
-    match res {
-        Ok(_) => Ok(()),
-        Err(ShuttingDown) => Err(Ok(AlreadyShuttingDown)),
-        Err(Idle) => Err(Err(IdleShutdownError)),
-        Err(Running) => unreachable!(),
+        let (stop, flag) = mk_stop_token();
+        let next_run = token.start_dispatching(stop);
+        assert_eq!(first.now_or_never(), Some(()));
+        assert_eq!(second.now_or_never(), Some(()));
+        assert!(!flag.is_stopped());
+        drop(next_run);
+        assert!(flag.is_stopped());
     }
 }

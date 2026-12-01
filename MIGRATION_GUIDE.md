@@ -1,6 +1,10 @@
 This document describes breaking changes of `teloxide` crate, as well as the ways to update code.
 Note that the list of required changes is not fully exhaustive and it may lack something in rare cases.
 
+## unreleased
+
+The dispatcher now limits the total number of queued and running updates, including updates without a distribution key. The limit defaults to `worker_queue_size`. Set `DispatcherBuilder::max_pending_updates(n)` to tune this bound independently of each worker queue. Handlers must not rely on more than `n` later updates starting while they are still running.
+
 ## 0.18 -> 0.19
 
 ### teloxide
