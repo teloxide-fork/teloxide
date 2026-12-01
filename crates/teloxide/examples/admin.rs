@@ -161,6 +161,10 @@ fn restriction_end(date: DateTime<Utc>, time: u64, unit: UnitOfTime) -> Option<D
         UnitOfTime::Minutes => Duration::try_minutes(time),
         UnitOfTime::Seconds => Duration::try_seconds(time),
     }?;
+    // Telegram treats a restriction lasting more than 366 days as permanent.
+    if duration > Duration::days(366) {
+        return None;
+    }
     date.checked_add_signed(duration)
 }
 
@@ -187,6 +191,8 @@ mod tests {
     fn rejects_overflowing_restriction_durations() {
         let start = DateTime::UNIX_EPOCH;
         assert_eq!(restriction_end(start, 2, UnitOfTime::Minutes).unwrap().timestamp(), 120);
+        assert!(restriction_end(start, 366 * 24, UnitOfTime::Hours).is_some());
+        assert_eq!(restriction_end(start, 366 * 24 + 1, UnitOfTime::Hours), None);
         assert_eq!(restriction_end(start, u64::MAX, UnitOfTime::Seconds), None);
         assert_eq!(restriction_end(start, i64::MAX as u64, UnitOfTime::Hours), None);
         assert_eq!(restriction_end(DateTime::MAX_UTC, 1, UnitOfTime::Seconds), None);
