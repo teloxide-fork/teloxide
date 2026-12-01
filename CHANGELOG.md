@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - [**BC**] The minimum supported Rust version is now 1.94.
-- [**BC**] Since 0.19.1, `teloxide` uses `dptree-fork` 0.7 instead of upstream `dptree`. Use `teloxide::dptree` or declare `dptree = { package = "dptree-fork", version = "0.7" }`.
+- [**BC**] Since 0.19.1, `teloxide` uses `dptree-fork` 0.7 instead of upstream `dptree`. Use `teloxide::dptree` or declare `dptree = { package = "dptree-fork", version = "0.8" }`.
+- [**BC**] Upgrade to `dptree-fork` 0.8: handler signature inference no longer treats isolated branches or conditional outcomes as guaranteed, unreachable branches are rejected when building the tree, and `DependencyMap` no longer implements `PartialEq` (use `same_types()`).
 - [**BC**] SQL dialogue storages use SQLx 0.9. SQLite and PostgreSQL storage features now enable only their respective databases; the bundled SQLite version is patched.
 - Dispatcher backpressures the listener at a global limit on queued and running updates. The limit defaults to `worker_queue_size` and can be set independently with `max_pending_updates`. [**BC**]
 - Shutdown requests and completions are no longer lost. Cancelling a dispatch run stops its listener, aborts its workers, and lets the dispatcher run again.

@@ -6,7 +6,8 @@ Note that the list of required changes is not fully exhaustive and it may lack s
 ### General
 
 - [**BC**] Update your Rust toolchain to 1.94 or newer.
-- [**BC**] Since `teloxide-fork` 0.19.1, dispatcher types come from `dptree-fork`, not upstream `dptree`. Use `teloxide::dptree`, or change your direct dependency to `dptree = { package = "dptree-fork", version = "0.7" }`. Imports can still use the name `dptree`.
+- [**BC**] Since `teloxide-fork` 0.19.1, dispatcher types come from `dptree-fork`, not upstream `dptree`. Use `teloxide::dptree`, or change your direct dependency to `dptree = { package = "dptree-fork", version = "0.8" }`. Imports can still use the name `dptree`.
+- [**BC**] `dptree-fork` 0.8 checks handler trees more strictly: a dependency produced inside one `branch` (or only on some paths) no longer satisfies later siblings, and branches that can never run are rejected when the tree is built. Provide such dependencies before branching. Replace `DependencyMap` equality with `same_types()`.
 - [**BC**] SQLite and PostgreSQL dialogue storages now use SQLx 0.9. If your code uses SQLx types exposed by storage errors or shares its bundled SQLite dependency, update your dependencies to match. Storage features only enable their own database backend: enable a feature for each backend you use.
 
 ### Dispatcher
