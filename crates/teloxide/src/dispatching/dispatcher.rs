@@ -727,11 +727,13 @@ mod tests {
     };
 
     fn update(id: u32) -> Update {
-        serde_json::from_value(serde_json::json!({
+        let update: Update = serde_json::from_value(serde_json::json!({
             "update_id": id,
             "message": {"message_id": 1, "date": 0, "chat": {"id": 1, "type": "private"}}
         }))
-        .unwrap()
+        .unwrap();
+        assert!(matches!(update.kind, UpdateKind::Message(_)), "{update:?}");
+        update
     }
 
     fn listener(
