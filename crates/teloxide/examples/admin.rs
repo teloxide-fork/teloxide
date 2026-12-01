@@ -1,6 +1,6 @@
 use std::{future::Future, str::FromStr};
 
-use chrono::Duration;
+use chrono::{DateTime, Duration, Utc};
 use teloxide::{
     prelude::*,
     types::{ChatMember, ChatPermissions, UserId},
@@ -81,13 +81,33 @@ async fn action(bot: Bot, msg: Message, cmd: Command) -> ResponseResult<()> {
         return Ok(());
     }
 
+    let is_ban = matches!(&cmd, Command::Ban { .. });
     match cmd {
         Command::Help => {
             bot.send_message(Command::descriptions().to_string()).chat_id(msg.chat.id).await?;
         }
-        Command::Kick => kick_user(bot, msg).await?,
-        Command::Ban { time, unit } => ban_user(bot, msg, calc_restrict_time(time, unit)).await?,
-        Command::Mute { time, unit } => mute_user(bot, msg, calc_restrict_time(time, unit)).await?,
+        Command::Kick => {
+            if let Some(target) = moderation_target(&bot, &msg).await? {
+                // unban_chat_member also removes a current member from a group.
+                bot.unban_chat_member(msg.chat.id, target).await?;
+            }
+        }
+        Command::Ban { time, unit } | Command::Mute { time, unit } => {
+            let Some(target) = moderation_target(&bot, &msg).await? else {
+                return Ok(());
+            };
+            let Some(until) = restriction_end(msg.date, time, unit) else {
+                bot.send_message("Restriction duration is too large.").chat_id(msg.chat.id).await?;
+                return Ok(());
+            };
+            if is_ban {
+                bot.kick_chat_member(msg.chat.id, target).until_date(until).await?;
+            } else {
+                bot.restrict_chat_member(msg.chat.id, target, ChatPermissions::empty())
+                    .until_date(until)
+                    .await?;
+            }
+        }
     };
 
     Ok(())
@@ -114,78 +134,63 @@ where
     }
 }
 
-// Kick a user with a replied message.
-async fn kick_user(bot: Bot, msg: Message) -> ResponseResult<()> {
-    match msg.reply_to_message() {
-        Some(replied) => {
-            // bot.unban_chat_member can also kicks a user from a group chat.
-            bot.unban_chat_member(msg.chat.id, replied.from.as_ref().unwrap().id).await?;
-        }
-        None => {
-            bot.send_message("Use this command in reply to another message")
-                .chat_id(msg.chat.id)
-                .await?;
+async fn moderation_target(bot: &Bot, msg: &Message) -> ResponseResult<Option<UserId>> {
+    match reply_user(msg) {
+        Ok(user) => Ok(Some(user)),
+        Err(reason) => {
+            bot.send_message(reason).chat_id(msg.chat.id).await?;
+            Ok(None)
         }
     }
-    Ok(())
 }
 
-// Ban a user with replied message.
-async fn ban_user(bot: Bot, msg: Message, time: Duration) -> ResponseResult<()> {
-    match msg.reply_to_message() {
-        Some(replied) => {
-            bot.kick_chat_member(
-                msg.chat.id,
-                replied.from.as_ref().expect("Must be MessageKind::Common").id,
-            )
-            .until_date(msg.date + time)
-            .await?;
-        }
-        None => {
-            bot.send_message("Use this command in a reply to another message!")
-                .chat_id(msg.chat.id)
-                .await?;
-        }
-    }
-    Ok(())
+fn reply_user(msg: &Message) -> Result<UserId, &'static str> {
+    let reply = msg.reply_to_message().ok_or("Use this command in reply to another message.")?;
+    reply
+        .from
+        .as_ref()
+        .filter(|_| reply.sender_chat.is_none())
+        .map(|user| user.id)
+        .ok_or("The replied-to message has no identifiable user.")
 }
 
-// Mute a user with a replied message.
-async fn mute_user(bot: Bot, msg: Message, time: Duration) -> ResponseResult<()> {
-    match msg.reply_to_message() {
-        Some(replied) => {
-            bot.restrict_chat_member(
-                msg.chat.id,
-                replied.from.as_ref().expect("Must be MessageKind::Common").id,
-                ChatPermissions::empty(),
-            )
-            .until_date(msg.date + time)
-            .await?;
-        }
-        None => {
-            bot.send_message("Use this command in a reply to another message!")
-                .chat_id(msg.chat.id)
-                .await?;
-        }
-    }
-    Ok(())
-}
-
-// Calculates time of user restriction.
-fn calc_restrict_time(time: u64, unit: UnitOfTime) -> Duration {
-    // FIXME: actually handle the case of too big integers correctly, instead of
-    // unwrapping
-    match unit {
-        UnitOfTime::Hours => Duration::try_hours(time as i64).unwrap(),
-        UnitOfTime::Minutes => Duration::try_minutes(time as i64).unwrap(),
-        UnitOfTime::Seconds => Duration::try_seconds(time as i64).unwrap(),
-    }
+fn restriction_end(date: DateTime<Utc>, time: u64, unit: UnitOfTime) -> Option<DateTime<Utc>> {
+    let time = i64::try_from(time).ok()?;
+    let duration = match unit {
+        UnitOfTime::Hours => Duration::try_hours(time),
+        UnitOfTime::Minutes => Duration::try_minutes(time),
+        UnitOfTime::Seconds => Duration::try_seconds(time),
+    }?;
+    date.checked_add_signed(duration)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn reply_requires_an_identifiable_user() {
+        let msg: Message = serde_json::from_value(json!({
+            "message_id": 1, "date": 0, "text": "/kick",
+            "chat": {"id": -123, "type": "group", "title": "Group"},
+            "reply_to_message": {
+                "message_id": 2, "date": 0, "text": "message",
+                "chat": {"id": -123, "type": "group", "title": "Group"}
+            }
+        }))
+        .unwrap();
+        assert_eq!(reply_user(&msg), Err("The replied-to message has no identifiable user."));
+    }
+
+    #[test]
+    fn rejects_overflowing_restriction_durations() {
+        let start = DateTime::UNIX_EPOCH;
+        assert_eq!(restriction_end(start, 2, UnitOfTime::Minutes).unwrap().timestamp(), 120);
+        assert_eq!(restriction_end(start, u64::MAX, UnitOfTime::Seconds), None);
+        assert_eq!(restriction_end(start, i64::MAX as u64, UnitOfTime::Hours), None);
+        assert_eq!(restriction_end(DateTime::MAX_UTC, 1, UnitOfTime::Seconds), None);
+    }
 
     #[tokio::test]
     async fn moderation_checks_sender_in_the_current_chat_and_fails_closed() {
