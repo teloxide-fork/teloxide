@@ -5,7 +5,7 @@
 //! asynchronous and built using [`tokio`].
 //!
 //!```toml
-//! teloxide-core = { package = "teloxide-fork-core", version = "0.15.0" }
+//! teloxide-core = { package = "teloxide-fork-core", version = "0.16.0" }
 //! ```
 //! _Compiler support: requires rustc 1.94+_.
 //!
