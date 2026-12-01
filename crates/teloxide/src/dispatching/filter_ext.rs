@@ -178,6 +178,16 @@ macro_rules! define_update_ext {
                 $Allowed
             ),)*
         }
+
+        // This exhaustiveness check ensures the test list below derives from all
+        // UpdateKind variants, not just a subset of filters.
+        const _: fn(UpdateKind) -> Option<AllowedUpdate> = |kind| match kind {
+            $($kind(_) => Some(AllowedUpdate::$Allowed),)*
+            UpdateKind::Error(_) => None, // deserialization fallback, not a subscribable update
+        };
+
+        #[cfg(test)]
+        pub(super) const ALLOWED_UPDATE_KINDS: &[AllowedUpdate] = &[$(AllowedUpdate::$Allowed,)*];
     }
 }
 
@@ -210,6 +220,7 @@ define_update_ext! {
     (filter_stopped_message_generation, UpdateKind::StoppedMessageGeneration, StoppedMessageGeneration),
     (filter_widget_query, UpdateKind::WidgetQuery, WidgetQuery),
     (filter_shared_widget_query, UpdateKind::SharedWidgetQuery, SharedWidgetQuery),
+    (filter_subscription, UpdateKind::Subscription, Subscription),
 }
 
 #[cfg(test)]
@@ -220,6 +231,25 @@ mod tests {
 
     fn message(json: &str) -> Message {
         serde_json::from_str(json).unwrap()
+    }
+
+    #[tokio::test]
+    async fn subscription_filter_injects_update_and_requests_it() {
+        use crate::types::{BotSubscriptionState, BotSubscriptionUpdated};
+
+        let update: Update = serde_json::from_str(
+            r#"{"update_id":1,"subscription":{"user":{"id":2,"is_bot":false,"first_name":"Test"},"invoice_payload":"invoice","state":"active"}}"#,
+        )
+        .unwrap();
+        let handler =
+            Update::filter_subscription().endpoint(|event: BotSubscriptionUpdated| async move {
+                (event.invoice_payload, event.state)
+            });
+        assert_eq!(handler.description().allowed_updates(), [AllowedUpdate::Subscription]);
+        assert_eq!(
+            handler.dispatch(deps![update]).await.break_value(),
+            Some(("invoice".into(), BotSubscriptionState::Active))
+        );
     }
 
     #[tokio::test]

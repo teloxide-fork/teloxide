@@ -90,6 +90,7 @@ impl EventKind for Kind {
             StoppedMessageGeneration,
             WidgetQuery,
             SharedWidgetQuery,
+            Subscription,
         ]
         .into_iter()
         .map(Kind)
@@ -103,20 +104,19 @@ impl EventKind for Kind {
 
 #[cfg(test)]
 mod tests {
+    use super::{EventKind, Kind};
     use crate::{
-        dispatching::UpdateFilterExt,
+        dispatching::{filter_ext::ALLOWED_UPDATE_KINDS, UpdateFilterExt},
         types::{AllowedUpdate, Update as CoreUpdate},
     };
 
     #[cfg(feature = "macros")]
     use crate::{
         self as teloxide, // fixup for the `BotCommands` macro
-        dispatching::{handler_description::Kind, HandlerExt},
+        dispatching::HandlerExt,
         types::{AllowedUpdate::*, Update},
         utils::command::BotCommands,
     };
-    #[cfg(feature = "macros")]
-    use dptree::description::EventKind;
 
     #[cfg(feature = "macros")]
     #[derive(BotCommands, Clone)]
@@ -172,72 +172,11 @@ mod tests {
         assert_eq!(allowed_updates, [AllowedUpdate::StoppedMessageGeneration]);
     }
 
-    // Test that all possible updates are specified in `Kind::full_set()`
     #[test]
-    #[cfg(feature = "macros")]
     fn allowed_updates_full_set() {
-        let full_set = Kind::full_set();
-        let allowed_updates_reference = vec![
-            Message,
-            GuestMessage,
-            EditedMessage,
-            ChannelPost,
-            EditedChannelPost,
-            MessageReaction,
-            MessageReactionCount,
-            InlineQuery,
-            ChosenInlineResult,
-            CallbackQuery,
-            ShippingQuery,
-            PreCheckoutQuery,
-            PurchasedPaidMedia,
-            Poll,
-            PollAnswer,
-            MyChatMember,
-            ChatMember,
-            ChatJoinRequest,
-            ChatBoost,
-            RemovedChatBoost,
-            ManagedBot,
-            StoppedMessageGeneration,
-            WidgetQuery,
-            SharedWidgetQuery,
-        ];
-
-        for update in allowed_updates_reference {
-            match update {
-                // CAUTION: Don't forget to add new `UpdateKind` to `allowed_updates_reference`!
-                Message
-                | GuestMessage
-                | EditedMessage
-                | ChannelPost
-                | EditedChannelPost
-                | MessageReaction
-                | MessageReactionCount
-                | InlineQuery
-                | ChosenInlineResult
-                | CallbackQuery
-                | ShippingQuery
-                | PreCheckoutQuery
-                | PurchasedPaidMedia
-                | Poll
-                | PollAnswer
-                | MyChatMember
-                | ChatMember
-                | ChatJoinRequest
-                | ChatBoost
-                | RemovedChatBoost
-                | ManagedBot
-                | StoppedMessageGeneration
-                | WidgetQuery
-                | SharedWidgetQuery
-                | BusinessMessage
-                | BusinessConnection
-                | EditedBusinessMessage
-                | DeletedBusinessMessages => {
-                    assert!(full_set.contains(&Kind(update)))
-                }
-            }
-        }
+        let expected: std::collections::HashSet<_> =
+            ALLOWED_UPDATE_KINDS.iter().copied().map(Kind).collect();
+        assert_eq!(expected.len(), ALLOWED_UPDATE_KINDS.len(), "duplicate update mapping");
+        assert_eq!(Kind::full_set(), expected);
     }
 }
