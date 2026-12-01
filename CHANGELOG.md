@@ -6,6 +6,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Changed
+
+- Depend on `dptree-fork` 0.7 (imported as `dptree`), which adds nested patterns in `case!`, fallible `try_*` handlers and wasm support.
+
 ## 0.19.0 - 2026-12-01
 
 ### Added
