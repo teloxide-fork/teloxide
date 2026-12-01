@@ -75,7 +75,7 @@ impl ChatId {
             id @ MIN_MARKED_MONOFORUM_ID..=MAX_MARKED_MONOFORUM_ID => {
                 Some(Monoforum((CHANNEL_ID_OFFSET - id) as _))
             }
-            id @ 1..=MAX_USER_ID => Some(User(UserId(id as _))),
+            id @ MIN_USER_ID..=MAX_USER_ID => Some(User(UserId(id as _))),
             _ => None,
         }
     }
@@ -116,7 +116,7 @@ const CHANNEL_ID_OFFSET: i64 = -1_000_000_000_000;
 const MAX_MARKED_CHANNEL_ID: i64 = CHANNEL_ID_OFFSET - 1;
 const MIN_MARKED_CHAT_ID: i64 = CHANNEL_ID_OFFSET + 1;
 const MAX_MARKED_CHAT_ID: i64 = -1;
-pub(crate) const MIN_USER_ID: i64 = 0;
+pub(crate) const MIN_USER_ID: i64 = 1;
 pub(crate) const MAX_USER_ID: i64 = (1 << 40) - 1;
 
 #[cfg(test)]
