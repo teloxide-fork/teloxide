@@ -1,7 +1,7 @@
 //! Support for user dialogues.
 //!
 //! The main type is (surprise!) [`Dialogue`]. Under the hood, it is just a
-//! wrapper over [`Storage`] and a chat ID. All it does is provides convenient
+//! wrapper over [`Storage`] and a [`DialogueKey`]. It provides convenient
 //! method for manipulating the dialogue state. [`Storage`] is where all
 //! dialogue states are stored; it can be either [`InMemStorage`], which is a
 //! simple hash map from [`std::collections`], or an advanced database wrapper
@@ -103,6 +103,7 @@ pub use self::{SqliteStorage, SqliteStorageError};
 pub use self::{PostgresStorage, PostgresStorageError};
 
 pub use get_chat_id::GetChatId;
+pub use key::DialogueKey;
 pub use storage::*;
 
 use dptree::Handler;
@@ -113,6 +114,7 @@ use std::{fmt::Debug, marker::PhantomData, sync::Arc};
 use super::DpHandlerDescription;
 
 mod get_chat_id;
+mod key;
 mod storage;
 
 const TELOXIDE_DIALOGUE_BEHAVIOUR: &str = "TELOXIDE_DIALOGUE_BEHAVIOUR";
@@ -124,7 +126,7 @@ where
     S: ?Sized,
 {
     storage: Arc<S>,
-    chat_id: ChatId,
+    key: DialogueKey,
     _phantom: PhantomData<D>,
 }
 
@@ -135,7 +137,7 @@ where
     S: ?Sized,
 {
     fn clone(&self) -> Self {
-        Dialogue { storage: self.storage.clone(), chat_id: self.chat_id, _phantom: PhantomData }
+        Dialogue { storage: self.storage.clone(), key: self.key.clone(), _phantom: PhantomData }
     }
 }
 
@@ -145,22 +147,29 @@ where
     S: Storage<D> + ?Sized,
 {
     /// Constructs a new dialogue with `storage` (where dialogues are stored)
-    /// and `chat_id` of a current dialogue.
+    /// and its key. A plain `ChatId` selects the dialogue outside business
+    /// connections.
     #[must_use]
-    pub fn new(storage: Arc<S>, chat_id: ChatId) -> Self {
-        Self { storage, chat_id, _phantom: PhantomData }
+    pub fn new(storage: Arc<S>, key: impl Into<DialogueKey>) -> Self {
+        Self { storage, key: key.into(), _phantom: PhantomData }
     }
 
     /// Returns a chat ID associated with this dialogue.
     #[must_use]
     pub fn chat_id(&self) -> ChatId {
-        self.chat_id
+        self.key.chat_id
+    }
+
+    /// Returns the full key, including the business connection, if any.
+    #[must_use]
+    pub fn key(&self) -> &DialogueKey {
+        &self.key
     }
 
     /// Retrieves the current state of the dialogue or `None` if there is no
     /// dialogue.
     pub async fn get(&self) -> Result<Option<D>, S::Error> {
-        self.storage.clone().get_dialogue(self.chat_id).await
+        self.storage.clone().get_dialogue(self.key.clone()).await
     }
 
     /// Like [`Dialogue::get`] but returns a default value if there is no
@@ -169,13 +178,7 @@ where
     where
         D: Default,
     {
-        match self.get().await? {
-            Some(d) => Ok(d),
-            None => {
-                self.storage.clone().update_dialogue(self.chat_id, D::default()).await?;
-                Ok(D::default())
-            }
-        }
+        self.storage.clone().get_or_insert_dialogue(self.key.clone(), D::default, false).await
     }
 
     /// Updates the dialogue state.
@@ -187,7 +190,7 @@ where
         D: From<State>,
     {
         let new_dialogue = state.into();
-        self.storage.clone().update_dialogue(self.chat_id, new_dialogue).await?;
+        self.storage.clone().update_dialogue(self.key.clone(), new_dialogue).await?;
         Ok(())
     }
 
@@ -201,16 +204,16 @@ where
 
     /// Removes the dialogue from the storage provided to [`Dialogue::new`].
     pub async fn exit(&self) -> Result<(), S::Error> {
-        self.storage.clone().remove_dialogue(self.chat_id).await
+        self.storage.clone().remove_dialogue(self.key.clone()).await
     }
 }
 
 /// Enters a dialogue context.
 ///
-/// If `TELOXIDE_DIALOGUE_BEHAVIOUR` environmental variable exists and is equal
-/// to "default", this function will not panic if it can't get the dialogue (if,
-/// for example, the state enum was updated). Setting the value to "panic" will
-/// return the initial behaviour.
+/// With `TELOXIDE_DIALOGUE_BEHAVIOUR=default`, an unreadable serialized state
+/// is replaced with the default (for example, after a state enum changes).
+/// Other storage errors are logged and skip the dialogue handler, just as with
+/// the unset variable or the legacy `panic` setting.
 ///
 /// A call to this function is the same as `dptree::entry().enter_dialogue()`.
 ///
@@ -232,29 +235,52 @@ where
     Output: Send + Sync + 'static,
 {
     dptree::filter_map(|storage: Arc<S>, upd: Upd| {
-        let chat_id = upd.chat_id()?;
-        Some(Dialogue::new(storage, chat_id))
+        Some(Dialogue::new(storage, upd.dialogue_key()?))
     })
     .filter_map_async(|dialogue: Dialogue<D, S>| async move {
-        match dialogue.get_or_default().await {
-            Ok(dialogue) => Some(dialogue),
-            Err(err) => match std::env::var(TELOXIDE_DIALOGUE_BEHAVIOUR).as_deref() {
-                Ok("default") => {
-                    let default = D::default();
-                    dialogue.update(default.clone()).await.ok()?;
-                    Some(default)
-                }
-                Ok("panic") | Err(_) => {
-                    log::error!("dialogue.get_or_default() failed: {err:?}");
-                    None
-                }
-                Ok(_) => {
-                    panic!(
-                        "`TELOXIDE_DIALOGUE_BEHAVIOUR` env variable should be one of: \
-                         default/panic"
-                    )
-                }
-            },
+        let reset_incompatible = match std::env::var(TELOXIDE_DIALOGUE_BEHAVIOUR).as_deref() {
+            Ok("default") => true,
+            Ok("panic") | Err(_) => false,
+            Ok(_) => panic!("`TELOXIDE_DIALOGUE_BEHAVIOUR` should be one of: default/panic"),
+        };
+        match dialogue
+            .storage
+            .get_or_insert_dialogue(dialogue.key, D::default, reset_incompatible)
+            .await
+        {
+            Ok(state) => Some(state),
+            Err(err) => {
+                log::error!("could not load dialogue state: {err:?}");
+                None
+            }
         }
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    #[derive(Clone, Debug, PartialEq, Eq)]
+    struct State(usize);
+
+    static DEFAULTS: AtomicUsize = AtomicUsize::new(0);
+
+    impl Default for State {
+        fn default() -> Self {
+            Self(DEFAULTS.fetch_add(1, Ordering::Relaxed))
+        }
+    }
+
+    #[tokio::test]
+    async fn concurrent_get_or_default_returns_the_stored_state() {
+        let dialogue = Dialogue::new(InMemStorage::new(), ChatId(42));
+        let (one, two) = tokio::join!(dialogue.get_or_default(), dialogue.get_or_default());
+        assert_eq!(one.unwrap(), State(0));
+        assert_eq!(two.unwrap(), State(0));
+        assert_eq!(dialogue.get().await.unwrap(), Some(State(0)));
+        assert_eq!(DEFAULTS.load(Ordering::Relaxed), 1);
+    }
 }

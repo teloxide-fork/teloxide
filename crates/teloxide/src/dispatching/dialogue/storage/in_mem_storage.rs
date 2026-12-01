@@ -1,10 +1,10 @@
-use super::{Storage, StorageKeysError};
+use super::{DialogueKey, Storage, StorageKeys};
 use futures::future::BoxFuture;
 use std::{
     collections::{HashMap, HashSet},
+    convert::Infallible,
     sync::Arc,
 };
-use teloxide_core::types::ChatId;
 use thiserror::Error;
 use tokio::sync::Mutex;
 
@@ -24,7 +24,7 @@ pub enum InMemStorageError {
 /// [`super::SqliteStorage`] or implement your own.
 #[derive(Debug)]
 pub struct InMemStorage<D> {
-    map: Mutex<HashMap<ChatId, D>>,
+    map: Mutex<HashMap<DialogueKey, D>>,
 }
 
 impl<S> InMemStorage<S> {
@@ -43,7 +43,7 @@ where
 
     fn remove_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
     ) -> BoxFuture<'static, Result<(), Self::Error>>
     where
         D: Send + 'static,
@@ -52,35 +52,48 @@ where
             self.map
                 .lock()
                 .await
-                .remove(&chat_id)
+                .remove(&key)
                 .map_or(Err(InMemStorageError::DialogueNotFound), |_| Ok(()))
         })
     }
 
     fn update_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
         dialogue: D,
     ) -> BoxFuture<'static, Result<(), Self::Error>>
     where
         D: Send + 'static,
     {
         Box::pin(async move {
-            self.map.lock().await.insert(chat_id, dialogue);
+            self.map.lock().await.insert(key, dialogue);
             Ok(())
         })
     }
 
     fn get_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
     ) -> BoxFuture<'static, Result<Option<D>, Self::Error>> {
-        Box::pin(async move { Ok(self.map.lock().await.get(&chat_id).map(ToOwned::to_owned)) })
+        Box::pin(async move { Ok(self.map.lock().await.get(&key).cloned()) })
     }
 
-    fn keys(
+    fn get_or_insert_dialogue(
         self: Arc<Self>,
-    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
-        Box::pin(async move { Ok(self.map.lock().await.keys().copied().collect()) })
+        key: DialogueKey,
+        default: fn() -> D,
+        _reset_incompatible: bool,
+    ) -> BoxFuture<'static, Result<D, Self::Error>> {
+        Box::pin(
+            async move { Ok(self.map.lock().await.entry(key).or_insert_with(default).clone()) },
+        )
+    }
+}
+
+impl<D: Send + 'static> StorageKeys for InMemStorage<D> {
+    type Error = Infallible;
+
+    fn keys(self: Arc<Self>) -> BoxFuture<'static, Result<HashSet<DialogueKey>, Self::Error>> {
+        Box::pin(async move { Ok(self.map.lock().await.keys().cloned().collect()) })
     }
 }
