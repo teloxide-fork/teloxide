@@ -15,7 +15,7 @@ async fn main() -> std::io::Result<()> {
                 Some(Ok(update)) => {
                     if let UpdateKind::Message(message) = update.kind {
                         if let Some(text) = message.text() {
-                            bot.send_message(message.chat.id, text).await.log_on_error().await;
+                            bot.send_message(text).chat_id(message.chat.id).await.log_on_error().await;
                         }
                     }
                 }

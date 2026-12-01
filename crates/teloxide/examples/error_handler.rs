@@ -6,7 +6,7 @@ use teloxide::{error_handlers::OnError, prelude::*};
 async fn main() {
     pretty_env_logger::init();
     let handler = Update::filter_message().endpoint(|bot: Bot, message: Message| async move {
-        bot.send_message(message.chat.id, "Hello!").await?;
+        bot.send_message("Hello!").chat_id(message.chat.id).await?;
         Ok::<(), teloxide::RequestError>(())
     });
 
@@ -23,7 +23,8 @@ async fn report_error(error: teloxide::RequestError, deps: DependencyMap) {
         return;
     };
     if let Some(chat) = update.chat() {
-        bot.send_message(chat.id, "Something went wrong. Please try again later.")
+        bot.send_message("Something went wrong. Please try again later.")
+            .chat_id(chat.id)
             .await
             .log_on_error()
             .await;
