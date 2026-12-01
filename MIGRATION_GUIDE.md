@@ -7,6 +7,8 @@ Note that the list of required changes is not fully exhaustive and it may lack s
 - [**BC**] Since `teloxide-fork` 0.19.1, dispatcher types come from `dptree-fork`, not upstream `dptree`. Use `teloxide::dptree`, or change your direct dependency to `dptree = { package = "dptree-fork", version = "0.7" }`. Imports can still use the name `dptree`.
 - [**BC**] SQLite and PostgreSQL dialogue storages now use SQLx 0.9. If your code uses SQLx types exposed by storage errors or shares its bundled SQLite dependency, update your dependencies to match. Storage features only enable their own database backend: enable a feature for each backend you use.
 
+The dispatcher now limits the total number of queued and running updates, including updates without a distribution key. The limit defaults to `worker_queue_size`. Set `DispatcherBuilder::max_pending_updates(n)` to tune this bound independently of each worker queue. Handlers must not rely on more than `n` later updates starting while they are still running.
+
 ## 0.18 -> 0.19
 
 ### teloxide

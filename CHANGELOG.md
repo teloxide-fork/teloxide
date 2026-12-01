@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [**BC**] Since 0.19.1, `teloxide` uses `dptree-fork` 0.7 instead of upstream `dptree`. Use `teloxide::dptree` or declare `dptree = { package = "dptree-fork", version = "0.7" }`.
 - [**BC**] SQL dialogue storages use SQLx 0.9. SQLite and PostgreSQL storage features now enable only their respective databases; the bundled SQLite version is patched.
 
+- Dispatcher backpressures the listener at a global limit on queued and running updates. The limit defaults to `worker_queue_size` and can be set independently with `max_pending_updates`. [**BC**]
+- Shutdown requests and completions are no longer lost. Cancelling a dispatch run stops its listener, aborts its workers, and lets the dispatcher run again.
+- An unwinding update-handler panic is logged without stopping the dispatcher.
+- Stopping a `StopToken` wakes all clones of its `StopFlag`.
+
 ## 0.19.1 - 2026-12-01
 
 ### Changed
