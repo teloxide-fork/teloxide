@@ -907,7 +907,7 @@ pub fn check_object(
     let empty_object = Value::Object(serde_json::Map::new());
     let references = rust_object.get("$defs").unwrap_or(&empty_object);
 
-    let rust_fields = get_fields_of_rust_object(
+    let mut rust_fields = get_fields_of_rust_object(
         rust_object.as_value(),
         official_types,
         references,
@@ -915,6 +915,16 @@ pub fn check_object(
         false,
         exceptions,
     );
+
+    // VoiceNote is supported by this crate's input adapters, but Telegram does
+    // not list it in the InputMedia union. Check all other discriminators.
+    if api_object_name == "InputMedia" {
+        if let Some(Kind::String { enumeration, .. }) =
+            rust_fields.iter_mut().find(|field| field.name == "type").map(|field| &mut field.kind.0)
+        {
+            enumeration.retain(|tag| tag != "voice_note");
+        }
+    }
 
     if let ObjectData::AnyOf { any_of } = &api_object.data {
         let mut rust_alternatives = Vec::new();
