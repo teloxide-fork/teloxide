@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Changed
+
+- [**BC**] Profile-photo uploads now return `MultipartRequest`; both static and animated photos upload their attachments.
+- [**BC**] `SetGameScore` takes a `ChatId`, `SendPoll::open_period` uses `Seconds`, and invoice tips and affected star amounts use `u64`.
+- [**BC**] Both download-stream APIs return `DownloadError`. Bot downloads support local absolute paths in both streaming and writer APIs.
+- [**BC**] `RequestError::InvalidJson` now contains an `InvalidJson` value with a truncated `raw_preview()` accessor. The response body is omitted from logs and the error chain.
+- [**BC**] Throttle limits accessors return `Result`; the worker reports shutdown and rejects saturated queues instead of bypassing throttling or indefinitely blocking other chats. Custom requester errors must implement `From<RequestError>` to be used with `Throttle`.
+- [**BC**] `ErasedRequester` is now `Send + Sync` and requires a `Send + Sync` inner requester.
+- `InputFile` supports equality and hashing by file contents, location or shared reader identity, ignoring generated attachment IDs.
+
+### Fixed
+
+- Masked credentials in `Bot` debug, trace logs for secret methods, and download errors. The default client disables Referer headers and rejects cross-origin redirects.
+- Preserved custom API URL prefixes, correct relative download paths, and the common Telegram method routes for Rust sibling payloads.
+- Applied per-request timeouts for long polling. Shared multipart readers report cancellation instead of hanging, and empty nested multipart objects serialize as `{}`.
+- Made chat ID classification non-panicking and recognized channel direct-message monoforums. Throttle keeps FIFO ordering across retries, honors remaining slow-mode waits, expires stale slow-mode settings, and serves control requests while idle or paused.
+- Default parse mode no longer overrides explicit entity lists and visits checklist tasks, guest results, and inline replacement content. `CacheMe` invalidates on a failed or cancelled mutation when the outcome is uncertain.
+
 ## 0.15.0 - 2026-12-01
 
 ### Added
