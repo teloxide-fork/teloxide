@@ -227,6 +227,7 @@ where
         set_my_commands,
         get_business_connection,
         get_my_commands,
+        set_my_settings,
         set_my_name,
         get_my_name,
         set_my_description,

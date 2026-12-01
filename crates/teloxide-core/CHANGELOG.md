@@ -16,6 +16,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `get_unique_gift`, `delete_business_account_gift`, and the `PaidMessagesWaived` service message
   - Formatted verification descriptions, plus updated widget restrictions, permissions, managed bot usernames, and private topic link documentation
   - In the fourteen send methods that accept `EphemeralMessageParameters`, `chat_id` is now an optional setter; `receiver_user_id` is now optional when replying to a callback query [**BC**]
+- Support for TBA 10.5
+  - `set_my_settings`, including callback-query delivery modes and the private-topic sidebar
+  - `get_me` returns `BotFullInfo`, with active usernames, an inline query placeholder, the inline location requirement, and sidebar state; bot-only settings were removed from `User` [**BC**]
+  - `WriteAccessAllowed::inviter` for invitations sent by the bot owner
+  - Expandable rich quotations now hold blocks instead of text, including file uploads nested in outgoing quotes [**BC**]
 
 ## 0.14.0 - 2026-10-10
 

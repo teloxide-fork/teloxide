@@ -147,7 +147,7 @@ enum GroupCommand {
 async fn simple_commands_handler(
     cfg: ConfigParameters,
     bot: Bot,
-    me: teloxide::types::Me,
+    me: teloxide::types::BotFullInfo,
     msg: Message,
     cmd: SimpleCommand,
 ) -> Result<(), teloxide::RequestError> {

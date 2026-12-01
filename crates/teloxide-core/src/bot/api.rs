@@ -1159,6 +1159,12 @@ impl Requester for Bot {
         Self::GetMyCommands::new(self.clone(), payloads::GetMyCommands::new())
     }
 
+    type SetMySettings = JsonRequest<payloads::SetMySettings>;
+
+    fn set_my_settings(&self) -> Self::SetMySettings {
+        Self::SetMySettings::new(self.clone(), payloads::SetMySettings::new())
+    }
+
     type SetMyName = JsonRequest<payloads::SetMyName>;
 
     fn set_my_name(&self) -> Self::SetMyName {

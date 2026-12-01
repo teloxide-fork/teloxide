@@ -47,7 +47,7 @@ where
     /// use teloxide_core::{
     ///     payloads::GetMe,
     ///     requests::{JsonRequest, Request},
-    ///     types::Me,
+    ///     types::BotFullInfo,
     ///     Bot,
     /// };
     ///
@@ -57,10 +57,10 @@ where
     /// let method = GetMe::new();
     /// let request = JsonRequest::new(bot, method);
     /// let request_clone = request.clone();
-    /// let _: Me = request.send().await.unwrap();
+    /// let _: BotFullInfo = request.send().await.unwrap();
     ///
     /// // You can also just await requests, without calling `send`:
-    /// let _: Me = request_clone.await.unwrap();
+    /// let _: BotFullInfo = request_clone.await.unwrap();
     /// # };
     /// ```
     #[must_use = "Futures are lazy and do nothing unless polled or awaited"]

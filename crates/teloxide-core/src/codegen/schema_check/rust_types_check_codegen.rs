@@ -1003,26 +1003,6 @@ mod tests {
                 object: "InaccessibleMessage".to_owned(),
                 field_name: "date".to_owned(),
             },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "supports_inline_queries".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "has_main_web_app".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_connect_to_business".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_read_all_group_messages".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_join_groups".to_owned(),
-            },
             Exception::IgnoreFieldRequiredObjectName {
                 object: "File".to_owned(),
                 field_name: "file_path".to_owned(),
@@ -1141,27 +1121,6 @@ mod tests {
 
         // Some fields in objects need to be ignored
         exceptions.extend(vec![
-            // `User` has a separation with `Me`
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_join_groups".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_read_all_group_messages".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_connect_to_business".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "has_main_web_app".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "supports_inline_queries".to_owned(),
-            },
             // Date is always 0, so we omit it
             Exception::IgnoreObjectField {
                 object: "InaccessibleMessage".to_owned(),

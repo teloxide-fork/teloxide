@@ -19,10 +19,13 @@ use crate::{
 ///
 /// Bot's user is hardly ever changed, so sometimes it's reasonable to cache
 /// response from `get_me` method.
+/// After changing settings with
+/// [`set_my_settings`](Requester::set_my_settings), call [`clear`](Self::clear)
+/// to refresh the cached bot info on the next `get_me`.
 #[derive(Clone, Debug)]
 pub struct CacheMe<B> {
     bot: B,
-    me: Arc<OnceCell<Me>>,
+    me: Arc<OnceCell<BotFullInfo>>,
 }
 
 impl<B> CacheMe<B> {
@@ -51,7 +54,7 @@ impl<B> CacheMe<B> {
     ///
     /// Note: internally this uses [`Arc::make_mut`] so this will **not**
     /// clear cache of clones of self.
-    pub fn clear(&mut self) -> Option<Me> {
+    pub fn clear(&mut self) -> Option<BotFullInfo> {
         Arc::make_mut(&mut self.me).take()
     }
 }
@@ -191,6 +194,7 @@ where
         set_my_commands,
         get_business_connection,
         get_my_commands,
+        set_my_settings,
         set_my_name,
         get_my_name,
         set_my_description,
@@ -304,8 +308,8 @@ download_forward! {
 pub struct CachedMeRequest<R: Request<Payload = GetMe>>(Inner<R>, GetMe);
 
 enum Inner<R: Request<Payload = GetMe>> {
-    Ready(Me),
-    Pending(R, Arc<OnceCell<Me>>),
+    Ready(BotFullInfo),
+    Pending(R, Arc<OnceCell<BotFullInfo>>),
 }
 
 impl<R> Request for CachedMeRequest<R>
@@ -348,7 +352,7 @@ impl<R: Request<Payload = GetMe>> HasPayload for CachedMeRequest<R> {
 }
 
 impl<R: Request<Payload = GetMe>> IntoFuture for CachedMeRequest<R> {
-    type Output = Result<Me, R::Err>;
+    type Output = Result<BotFullInfo, R::Err>;
     type IntoFuture = Send<R>;
 
     fn into_future(self) -> Self::IntoFuture {
@@ -356,15 +360,15 @@ impl<R: Request<Payload = GetMe>> IntoFuture for CachedMeRequest<R> {
     }
 }
 
-type ReadyMe<Err> = Ready<Result<Me, Err>>;
+type ReadyMe<Err> = Ready<Result<BotFullInfo, Err>>;
 
 #[pin_project::pin_project]
 pub struct Send<R: Request<Payload = GetMe>>(
-    #[pin] future::Either<ReadyMe<R::Err>, Init<R::Send, Me>>,
+    #[pin] future::Either<ReadyMe<R::Err>, Init<R::Send, BotFullInfo>>,
 );
 
 impl<R: Request<Payload = GetMe>> Future for Send<R> {
-    type Output = Result<Me, R::Err>;
+    type Output = Result<BotFullInfo, R::Err>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.project();
@@ -374,11 +378,11 @@ impl<R: Request<Payload = GetMe>> Future for Send<R> {
 
 #[pin_project::pin_project]
 pub struct SendRef<R: Request<Payload = GetMe>>(
-    #[pin] future::Either<ReadyMe<R::Err>, Init<R::SendRef, Me>>,
+    #[pin] future::Either<ReadyMe<R::Err>, Init<R::SendRef, BotFullInfo>>,
 );
 
 impl<R: Request<Payload = GetMe>> Future for SendRef<R> {
-    type Output = Result<Me, R::Err>;
+    type Output = Result<BotFullInfo, R::Err>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.project();

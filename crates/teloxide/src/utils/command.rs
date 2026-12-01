@@ -55,7 +55,7 @@ use std::{
     fmt::{Display, Formatter, Write},
 };
 
-use teloxide_core::types::{BotCommand, Me};
+use teloxide_core::types::{BotCommand, BotFullInfo};
 #[cfg(feature = "macros")]
 pub use teloxide_macros::BotCommands;
 
@@ -378,8 +378,11 @@ impl<'a> CommandDescriptions<'a> {
     ///
     /// [`username`]: self::CommandDescriptions::username
     #[must_use]
-    pub fn username_from_me(self, me: &'a Me) -> CommandDescriptions<'a> {
-        self.username(me.user.username.as_deref().expect("Bots must have usernames"))
+    pub fn username_from_me(self, me: &'a BotFullInfo) -> CommandDescriptions<'a> {
+        match me.username() {
+            Some(username) => self.username(username),
+            None => self,
+        }
     }
 }
 

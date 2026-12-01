@@ -22,17 +22,18 @@ use crate::types::{MaybeInaccessibleMessage, Message, User};
 pub struct CallbackQueryId(pub String);
 
 /// This object represents an incoming callback query from a callback button in
-/// an [inline keyboard].
+/// an [inline keyboard] or [rich message].
 ///
 /// If the button that originated the query was attached to a message sent by
-/// the bot, the field message will be present. If the button was attached to a
-/// message sent via the bot (in [inline mode]), the field `inline_message_id`
-/// will be present. Exactly one of the fields data or `game_short_name` will be
-/// present.
+/// the bot, `message` or `inline_message_id` will be present, depending on the
+/// bot's callback query mode. For messages sent via the bot in [inline mode],
+/// `inline_message_id` will be present. Exactly one of `data` and
+/// `game_short_name` will be present.
 ///
 /// [The official docs](https://core.telegram.org/bots/api#callbackquery).
 ///
 /// [inline keyboard]: https://core.telegram.org/bots#inline-keyboards-and-on-the-fly-updating
+/// [rich message]: https://core.telegram.org/bots/api#richmessage
 /// [inline mode]: https://core.telegram.org/bots/api#inline-mode
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -45,14 +46,17 @@ pub struct CallbackQuery {
     pub from: User,
 
     /// Message sent by the bot with the callback button that originated the
-    /// query.
+    /// query, unless Telegram sends `inline_message_id` instead as configured
+    /// by [`SetMySettings`](crate::payloads::SetMySettings).
     ///
     /// Note: if the message is too old, it will be
     /// [`MaybeInaccessibleMessage::Inaccessible`].
     pub message: Option<MaybeInaccessibleMessage>,
 
     /// An identifier of the message sent via the bot in inline mode, that
-    /// originated the query.
+    /// originated the query. It can also identify a message sent by the bot,
+    /// depending on the configured
+    /// [`CallbackQueryMode`](crate::types::CallbackQueryMode).
     pub inline_message_id: Option<String>,
 
     /// A global identifier, uniquely corresponding to the chat to which the
@@ -123,11 +127,6 @@ mod tests {
                 language_code: None,
                 is_premium: false,
                 added_to_attachment_menu: false,
-                has_topics_enabled: false,
-                allows_users_to_create_topics: false,
-                can_manage_bots: false,
-                supports_guest_queries: false,
-                supports_join_request_queries: None,
             },
             chat_instance: "123456".to_string(),
             message: None,

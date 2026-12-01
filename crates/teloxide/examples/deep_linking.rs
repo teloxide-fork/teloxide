@@ -15,7 +15,7 @@ use teloxide::{
     dispatching::dialogue::{self, InMemStorage},
     macros::BotCommands,
     prelude::*,
-    types::{Me, ParseMode},
+    types::{BotFullInfo, ParseMode},
 };
 
 pub type MyDialogue = Dialogue<State, InMemStorage<State>>;
@@ -67,13 +67,13 @@ pub async fn start(
     dialogue: MyDialogue,
     msg: Message,
     start: String, // Available from `case![StartCommand::Start(start)]`
-    me: Me,
+    me: BotFullInfo,
 ) -> HandlerResult {
     if start.is_empty() {
         // This means that it is just a regular link like https://t.me/some_bot, or a /start command
         bot.send_message(format!(
             "Hello!\n\nThis link allows anyone to message you secretly: {}?start={}",
-            me.tme_url(),
+            me.tme_url().ok_or("The bot needs a public username for deep links")?,
             msg.chat.id
         ))
         .chat_id(msg.chat.id)
@@ -101,7 +101,7 @@ pub async fn send_message(
     id: ChatId, // Available from `State::WriteToSomeone`
     msg: Message,
     dialogue: MyDialogue,
-    me: Me,
+    me: BotFullInfo,
 ) -> HandlerResult {
     match msg.text() {
         Some(text) => {
@@ -116,7 +116,7 @@ pub async fn send_message(
             if sent_result.is_ok() {
                 bot.send_message(format!(
                     "Message sent!\n\nYour link is: {}?start={}",
-                    me.tme_url(),
+                    me.tme_url().ok_or("The bot needs a public username for deep links")?,
                     msg.chat.id
                 ))
                 .chat_id(msg.chat.id)

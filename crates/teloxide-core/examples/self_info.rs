@@ -1,6 +1,6 @@
 use teloxide_core::{
     prelude::*,
-    types::{DiceEmoji, Me, ParseMode},
+    types::{DiceEmoji, ParseMode},
 };
 
 #[tokio::main]
@@ -12,7 +12,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let bot = Bot::from_env().parse_mode(ParseMode::MarkdownV2);
 
-    let Me { user: me, .. } = bot.get_me().await?;
+    let me = bot.get_me().await?;
 
     bot.send_dice(chat_id).emoji(DiceEmoji::Dice).await?;
     bot.send_message(format!("Hi, my name is **{}** 👋", me.first_name)).chat_id(chat_id).await?;

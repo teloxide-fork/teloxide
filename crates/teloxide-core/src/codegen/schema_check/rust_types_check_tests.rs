@@ -36,26 +36,6 @@ fn test_rust_objects() {
             object: "InaccessibleMessage".to_owned(),
             field_name: "date".to_owned(),
         },
-        Exception::IgnoreObjectField {
-            object: "User".to_owned(),
-            field_name: "supports_inline_queries".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "User".to_owned(),
-            field_name: "has_main_web_app".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "User".to_owned(),
-            field_name: "can_connect_to_business".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "User".to_owned(),
-            field_name: "can_read_all_group_messages".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "User".to_owned(),
-            field_name: "can_join_groups".to_owned(),
-        },
         Exception::IgnoreFieldRequiredObjectName {
             object: "File".to_owned(),
             field_name: "file_path".to_owned(),
@@ -101,6 +81,13 @@ fn test_rust_objects() {
         api_schema.clone(),
         schema_for!(WebhookInfo),
         "WebhookInfo".to_owned(),
+        &mut errors,
+        &exceptions,
+    );
+    check_object(
+        api_schema.clone(),
+        schema_for!(BotFullInfo),
+        "BotFullInfo".to_owned(),
         &mut errors,
         &exceptions,
     );

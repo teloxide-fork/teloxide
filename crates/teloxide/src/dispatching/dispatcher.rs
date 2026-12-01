@@ -224,7 +224,7 @@ where
             &[
                 dptree::Type::of::<R>(),
                 dptree::Type::of::<teloxide_core::types::Update>(),
-                dptree::Type::of::<teloxide_core::types::Me>(),
+                dptree::Type::of::<teloxide_core::types::BotFullInfo>(),
             ],
         );
 
@@ -352,7 +352,8 @@ where
     ///
     ///  - Your bot passed to [`Dispatcher::builder`];
     ///  - An update from Telegram;
-    ///  - [`crate::types::Me`] (can be used in [`HandlerExt::filter_command`]).
+    ///  - [`crate::types::BotFullInfo`] (can be used in
+    ///    [`HandlerExt::filter_command`]).
     ///
     /// [`HandlerExt::filter_command`]: crate::dispatching::HandlerExt::filter_command
     pub async fn dispatch(&mut self)

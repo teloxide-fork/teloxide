@@ -4,8 +4,8 @@ use teloxide::{
     prelude::*,
     sugar::bot::BotMessagesExt,
     types::{
-        InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle, InputMessageContent,
-        InputMessageContentText, Me,
+        BotFullInfo, InlineKeyboardButton, InlineKeyboardMarkup, InlineQueryResultArticle,
+        InputMessageContent, InputMessageContentText,
     },
     utils::command::BotCommands,
 };
@@ -63,10 +63,10 @@ fn make_keyboard() -> InlineKeyboardMarkup {
 async fn message_handler(
     bot: Bot,
     msg: Message,
-    me: Me,
+    me: BotFullInfo,
 ) -> Result<(), Box<dyn Error + Send + Sync>> {
     if let Some(text) = msg.text() {
-        match BotCommands::parse(text, me.username()) {
+        match BotCommands::parse(text, me.username().unwrap_or_default()) {
             Ok(Command::Help) => {
                 // Just send the description of all commands.
                 bot.send_message(Command::descriptions().to_string()).chat_id(msg.chat.id).await?;

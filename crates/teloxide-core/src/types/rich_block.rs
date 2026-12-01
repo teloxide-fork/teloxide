@@ -244,11 +244,11 @@ pub struct RichBlockBlockQuotation {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#richblockexpandableblockquotation).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct RichBlockExpandableBlockQuotation {
     /// Content of the block.
-    pub text: RichText,
+    pub blocks: Vec<RichBlock>,
 
     /// Credit of the block.
     pub credit: Option<RichText>,
@@ -795,7 +795,7 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(RichBlock::ExpandableBlockQuotation(
-                RichBlockExpandableBlockQuotation { text: plain("quote"), credit: None },
+                RichBlockExpandableBlockQuotation { blocks: vec![], credit: None },
             ))
             .unwrap()["type"],
             "expandable_blockquote"
@@ -819,5 +819,17 @@ mod tests {
             .unwrap()["is_compact"]
                 == true
         );
+    }
+
+    #[test]
+    fn deserializes_expandable_quotation_blocks() {
+        let value = serde_json::json!({
+            "type": "expandable_blockquote",
+            "blocks": [{"type": "paragraph", "text": "quote"}],
+            "credit": "author"
+        });
+        let block: RichBlock = serde_json::from_value(value.clone()).unwrap();
+        assert!(matches!(block, RichBlock::ExpandableBlockQuotation(_)));
+        assert_eq!(serde_json::to_value(block).unwrap(), value);
     }
 }

@@ -289,6 +289,7 @@ where
         set_my_commands,
         get_business_connection,
         get_my_commands,
+        set_my_settings,
         set_my_name,
         get_my_name,
         set_my_description,
@@ -941,6 +942,8 @@ trait ErasableRequester<'a> {
     ) -> ErasedRequest<'a, GetBusinessConnection, Self::Err>;
 
     fn get_my_commands(&self) -> ErasedRequest<'a, GetMyCommands, Self::Err>;
+
+    fn set_my_settings(&self) -> ErasedRequest<'a, SetMySettings, Self::Err>;
 
     fn set_my_name(&self) -> ErasedRequest<'a, SetMyName, Self::Err>;
 
@@ -2235,6 +2238,10 @@ where
 
     fn get_my_commands(&self) -> ErasedRequest<'a, GetMyCommands, Self::Err> {
         Requester::get_my_commands(self).erase()
+    }
+
+    fn set_my_settings(&self) -> ErasedRequest<'a, SetMySettings, Self::Err> {
+        Requester::set_my_settings(self).erase()
     }
 
     fn set_my_name(&self) -> ErasedRequest<'a, SetMyName, Self::Err> {

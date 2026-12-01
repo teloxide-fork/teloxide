@@ -25,6 +25,19 @@ You still need a chat for normal sends. To reply ephemerally to a callback query
 
 `ChatFullInfo`, `TextQuote`, and `ReplyParameters` now have additional optional fields. Set the new fields to `None` in exhaustive struct literals if unused. Update exhaustive matches for the new widget, TON, rich text, and service message variants.
 
+Bot API 10.5 returns `BotFullInfo` from `get_me` (the dispatcher also provides it to handlers). `Me` is an alias, but it no longer wraps or dereferences to `User`. Access `id`, `first_name`, and `username` directly instead of through `.user`; `username()`, `mention()`, and `tme_url()` now return `Option` and fall back to an active username if there is no primary one. Bot-only settings formerly in `User` now live on `BotFullInfo`; remove those fields from `User` struct literals.
+
+Expandable rich quotations now contain `blocks` rather than `text`. For a text-only quotation, wrap the text in a paragraph:
+
+```diff
+-InputRichBlockExpandableBlockQuotation::new(text)
++InputRichBlockExpandableBlockQuotation::new(vec![
++    InputRichBlock::Paragraph(InputRichBlockParagraph::new(text)),
++])
+```
+
+For received quotations, inspect `RichBlockExpandableBlockQuotation::blocks`; the type no longer implements `Eq` or `Hash`. When constructing `WriteAccessAllowed` directly, set `inviter: None` if there is no bot-owner invitation.
+
 TBA 10.3 replaced the `receiver_user_id` and `callback_query_id` parameters on ephemeral-message send methods with `EphemeralMessageParameters`:
 
 ```rust
