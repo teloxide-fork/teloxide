@@ -271,7 +271,7 @@ mod tests {
                 bot.edit_caption(&message),
                 bot.edit_media(
                     &message,
-                    InputMedia::Photo(InputMediaPhoto::new(InputFile::file_id("photo")))
+                    InputMedia::Photo(InputMediaPhoto::new(InputFile::file_id("photo".into())))
                 ),
                 bot.edit_reply_markup(&message),
                 bot.stop_poll_message(&message),

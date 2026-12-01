@@ -234,13 +234,8 @@ where
         default: fn() -> D,
         reset_incompatible: bool,
     ) -> BoxFuture<'static, Result<D, Self::Error>> {
-        Box::pin(async move {
-            self.0
-                .clone()
-                .get_or_insert_dialogue(key, default, reset_incompatible)
-                .await
-                .map_err(Into::into)
-        })
+        let initialize = self.0.clone().get_or_insert_dialogue(key, default, reset_incompatible);
+        Box::pin(async move { initialize.await.map_err(Into::into) })
     }
 }
 

@@ -238,7 +238,7 @@ mod tests {
     async fn initialization_recovers_only_from_deserialization_errors() {
         let store = SqliteStorage::open(":memory:", Json).await.unwrap();
         let key = DialogueKey::from(ChatId(1));
-        store.clone().update_dialogue(key.clone(), "incompatible").await.unwrap();
+        store.clone().update_dialogue(key.clone(), String::from("incompatible")).await.unwrap();
         let default = || 17u32;
         assert!(matches!(
             store.clone().get_or_insert_dialogue(key.clone(), default, false).await,

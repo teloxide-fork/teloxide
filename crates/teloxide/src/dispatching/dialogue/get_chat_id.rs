@@ -54,8 +54,9 @@ impl GetChatId for CallbackQuery {
     fn dialogue_key(&self) -> Option<DialogueKey> {
         match self.message.as_ref()? {
             MaybeInaccessibleMessage::Regular(message) => message.dialogue_key(),
-            // Telegram omits the business connection on inaccessible messages.
-            MaybeInaccessibleMessage::Inaccessible(message) => Some(message.chat.id.into()),
+            // Telegram omits the business connection on inaccessible messages,
+            // so using the ordinary key could route a business callback to it.
+            MaybeInaccessibleMessage::Inaccessible(_) => None,
         }
     }
 }
@@ -313,6 +314,7 @@ mod tests {
             "data":"data"}))
         .unwrap();
         assert_eq!(cb.chat_id(), Some(ChatId(-100500)));
+        assert_eq!(cb.dialogue_key(), None);
         let update: Update = from_value(json!({"update_id":1,"business_message":{
             "message_id":1,"date":1,"chat":chat,"business_connection_id":"business","text":"hi"
         }}))

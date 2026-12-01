@@ -238,11 +238,8 @@ where
         Some(Dialogue::new(storage, upd.dialogue_key()?))
     })
     .filter_map_async(|dialogue: Dialogue<D, S>| async move {
-        let reset_incompatible = match std::env::var(TELOXIDE_DIALOGUE_BEHAVIOUR).as_deref() {
-            Ok("default") => true,
-            Ok("panic") | Err(_) => false,
-            Ok(_) => panic!("`TELOXIDE_DIALOGUE_BEHAVIOUR` should be one of: default/panic"),
-        };
+        let behaviour = std::env::var(TELOXIDE_DIALOGUE_BEHAVIOUR);
+        let reset_incompatible = behaviour.as_deref() == Ok("default");
         match dialogue
             .storage
             .get_or_insert_dialogue(dialogue.key, D::default, reset_incompatible)
@@ -250,6 +247,9 @@ where
         {
             Ok(state) => Some(state),
             Err(err) => {
+                if !matches!(behaviour.as_deref(), Ok("default" | "panic") | Err(_)) {
+                    panic!("`TELOXIDE_DIALOGUE_BEHAVIOUR` should be one of: default/panic");
+                }
                 log::error!("could not load dialogue state: {err:?}");
                 None
             }
