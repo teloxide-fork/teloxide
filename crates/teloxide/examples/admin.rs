@@ -195,7 +195,7 @@ mod tests {
         assert_eq!(restriction_end(start, 366 * 24 + 1, UnitOfTime::Hours), None);
         assert_eq!(restriction_end(start, u64::MAX, UnitOfTime::Seconds), None);
         assert_eq!(restriction_end(start, i64::MAX as u64, UnitOfTime::Hours), None);
-        assert_eq!(restriction_end(DateTime::MAX_UTC, 1, UnitOfTime::Seconds), None);
+        assert_eq!(restriction_end(DateTime::<Utc>::MAX_UTC, 1, UnitOfTime::Seconds), None);
     }
 
     #[tokio::test]
