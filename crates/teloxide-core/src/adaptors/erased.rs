@@ -12,7 +12,7 @@ use crate::{
 
 /// [`Requester`] with erased type.
 pub struct ErasedRequester<'a, E> {
-    inner: Arc<dyn ErasableRequester<'a, Err = E> + 'a>,
+    inner: Arc<dyn ErasableRequester<'a, Err = E> + Send + Sync + 'a>,
 }
 
 impl<'a, E> ErasedRequester<'a, E> {
@@ -23,7 +23,7 @@ impl<'a, E> ErasedRequester<'a, E> {
     /// [`RequesterExt::erase`]: crate::requests::RequesterExt::erase
     pub fn new<B>(requester: B) -> Self
     where
-        B: Requester<Err = E> + 'a,
+        B: Requester<Err = E> + Send + Sync + 'a,
     {
         Self { inner: Arc::new(requester) }
     }
@@ -3009,5 +3009,14 @@ where
         target: TargetMessage,
     ) -> ErasedRequest<'a, GetGameHighScores, Self::Err> {
         Requester::get_game_high_scores(self, user_id, target).erase()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn erased_bot_is_send_and_sync() {
+        fn assert_send_sync<T: Send + Sync>() {}
+        assert_send_sync::<super::ErasedRequester<'static, crate::RequestError>>();
     }
 }

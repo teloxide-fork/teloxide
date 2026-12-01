@@ -29,7 +29,7 @@ pub trait RequesterExt: Requester {
     #[must_use]
     fn erase<'a>(self) -> ErasedRequester<'a, Self::Err>
     where
-        Self: 'a,
+        Self: Send + Sync + 'a,
         Self: Sized,
     {
         ErasedRequester::new(self)
