@@ -115,6 +115,13 @@ pub enum DownloadError {
 pub trait AsResponseParameters {
     fn response_parameters(&self) -> Option<ResponseParameters>;
 
+    /// Whether Telegram explicitly refused the request, rather than its outcome
+    /// being unknown. Custom requester errors can override the conservative
+    /// default.
+    fn is_api_refusal(&self) -> bool {
+        false
+    }
+
     fn retry_after(&self) -> Option<Seconds> {
         self.response_parameters().and_then(|rp| match rp {
             ResponseParameters::RetryAfter(n) => Some(n),
@@ -131,6 +138,10 @@ pub trait AsResponseParameters {
 }
 
 impl AsResponseParameters for crate::RequestError {
+    fn is_api_refusal(&self) -> bool {
+        matches!(self, Self::Api(_) | Self::MigrateToChatId(_) | Self::RetryAfter(_))
+    }
+
     fn response_parameters(&self) -> Option<ResponseParameters> {
         match *self {
             Self::RetryAfter(n) => Some(ResponseParameters::RetryAfter(n)),
