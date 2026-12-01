@@ -25,9 +25,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Applied per-request timeouts for long polling. Shared multipart readers report cancellation instead of hanging, and empty nested multipart objects serialize as `{}`.
 - [**BC**] Made chat ID classification non-panicking and recognized channel direct-message monoforums. Zero is not a user ID (`UserId::MIN` is now 1). Throttle keeps FIFO ordering across retries, honors remaining slow-mode waits, expires stale slow-mode settings, and serves control requests while idle or paused.
 - Default parse mode no longer overrides explicit entity lists and visits checklist tasks, guest results, and inline replacement content. `CacheMe` invalidates on a failed or cancelled mutation when the outcome is uncertain.
-
-### Fixed
-
 - Use 64-bit integers for direct-message topic IDs and payment amounts, prices and tips that can exceed 32 bits [**BC**].
 - Represent file sizes as `Option<u64>` and omit missing sizes instead of fabricating a sentinel [**BC**].
 - Honor inherited chat permissions and serialize explicit booleans for reactions, tag edits, and topic management.
