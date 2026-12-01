@@ -23,7 +23,7 @@ pub use self::{
 #[cfg(feature = "redis-storage")]
 pub use redis_storage::{RedisStorage, RedisStorageError};
 pub use serializer::Serializer;
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 #[cfg(any(feature = "sqlite-storage-nativetls", feature = "sqlite-storage-rustls"))]
 pub use sqlite_storage::{SqliteStorage, SqliteStorageError};
@@ -34,6 +34,26 @@ pub use postgres_storage::{PostgresStorage, PostgresStorageError};
 /// A storage with an erased error type.
 pub type ErasedStorage<D> =
     dyn Storage<D, Error = Box<dyn std::error::Error + Send + Sync>> + Send + Sync;
+
+/// An error returned when enumerating chat IDs with [`Storage::keys`].
+#[derive(Debug, thiserror::Error)]
+pub enum StorageKeysError<E> {
+    /// This storage does not implement key enumeration.
+    #[error("dialogue storage does not support key enumeration")]
+    Unsupported,
+    /// The storage failed to enumerate chat IDs.
+    #[error("could not enumerate dialogue storage keys: {0}")]
+    Backend(E),
+}
+
+impl<E> StorageKeysError<E> {
+    fn map_backend<F>(self, map: impl FnOnce(E) -> F) -> StorageKeysError<F> {
+        match self {
+            Self::Unsupported => StorageKeysError::Unsupported,
+            Self::Backend(err) => StorageKeysError::Backend(map(err)),
+        }
+    }
+}
 
 /// A storage of dialogues.
 ///
@@ -83,6 +103,16 @@ pub trait Storage<D> {
         self: Arc<Self>,
         chat_id: ChatId,
     ) -> BoxFuture<'static, Result<Option<D>, Self::Error>>;
+
+    /// Returns all stored chat IDs.
+    ///
+    /// The default implementation returns [`StorageKeysError::Unsupported`].
+    #[must_use = "Futures are lazy and do nothing unless polled with .await"]
+    fn keys(
+        self: Arc<Self>,
+    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        Box::pin(async { Err(StorageKeysError::Unsupported) })
+    }
 
     /// Erases [`Self::Error`] to [`std::error::Error`].
     #[must_use]
@@ -137,6 +167,14 @@ where
             async move { Arc::clone(&self.0).get_dialogue(chat_id).await.map_err(|e| e.into()) },
         )
     }
+
+    fn keys(
+        self: Arc<Self>,
+    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        Box::pin(
+            async move { Arc::clone(&self.0).keys().await.map_err(|e| e.map_backend(Into::into)) },
+        )
+    }
 }
 
 #[cfg(test)]
@@ -147,10 +185,13 @@ mod tests {
     async fn test_erased() {
         let chat_id = ChatId(123);
 
-        let erased = InMemStorage::new().erase();
+        let erased = TraceStorage::new(InMemStorage::new()).erase();
+        assert!(Arc::clone(&erased).keys().await.unwrap().is_empty());
         Arc::clone(&erased).update_dialogue(chat_id, 1).await.unwrap();
         assert_eq!(Arc::clone(&erased).get_dialogue(chat_id).await.unwrap().unwrap(), 1);
+        assert_eq!(Arc::clone(&erased).keys().await.unwrap(), HashSet::from([chat_id]));
         Arc::clone(&erased).remove_dialogue(chat_id).await.unwrap();
         assert_eq!(Arc::clone(&erased).get_dialogue(chat_id).await.unwrap(), None);
+        assert!(Arc::clone(&erased).keys().await.unwrap().is_empty());
     }
 }

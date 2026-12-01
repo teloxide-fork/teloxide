@@ -10,6 +10,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Support for Telegram Bot API 10.4, including widget query filters [**BC**]
 - Support for Telegram Bot API 10.5, including `BotFullInfo` in dispatcher dependencies [**BC**]
+- `Storage::keys` to enumerate dialogue chat IDs in built-in storages. Existing custom storages can opt in by overriding the default implementation ([#1423](https://github.com/teloxide/teloxide/pull/1423)).
+- `Bot::update_stream()` for receiving Telegram updates as a `futures::Stream` without a dispatcher. Existing update listeners, including webhooks, can also be wrapped in `UpdateStream` ([#1473](https://github.com/teloxide/teloxide/pull/1473)).
+
+### Changed
+
+- `ErrorHandler::handle_error` and error-handler closures now take a `DependencyMap` as their second argument. Dispatcher errors receive the initial dependencies; `OnError` provides an empty map ([#1080](https://github.com/teloxide/teloxide/pull/1080)). [**BC**]
 
 ### Fixed
 

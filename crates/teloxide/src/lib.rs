@@ -98,6 +98,8 @@
 //!
 //! For more info about dptree, please check out [_this guide_] on it!
 //!
+//! To consume updates directly without a dispatcher, see [`update_stream`].
+//!
 //! [update kinds]: crate::types::UpdateKind
 //! [message kinds]: crate::types::MessageKind
 //! [`Update`]: crate::types::Update
@@ -145,6 +147,7 @@ pub mod repls;
 pub mod stop;
 pub mod sugar;
 pub mod update_listeners;
+pub mod update_stream;
 pub mod utils;
 
 #[doc(inline)]
