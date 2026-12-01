@@ -1,7 +1,11 @@
-use std::str::FromStr;
+use std::{future::Future, str::FromStr};
 
 use chrono::Duration;
-use teloxide::{prelude::*, types::ChatPermissions, utils::command::BotCommands};
+use teloxide::{
+    prelude::*,
+    types::{ChatMember, ChatPermissions, UserId},
+    utils::command::BotCommands,
+};
 
 // Derive BotCommands to parse text with a command into this enumeration.
 //
@@ -62,6 +66,21 @@ async fn main() {
 }
 
 async fn action(bot: Bot, msg: Message, cmd: Command) -> ResponseResult<()> {
+    if !matches!(&cmd, Command::Help)
+        && !sender_can_restrict(&msg, |chat, user| {
+            let bot = &bot;
+            async move { bot.get_chat_member(chat, user).await }
+        })
+        .await
+    {
+        bot.send_message(
+            "Only chat admins with permission to restrict members can use this command.",
+        )
+        .chat_id(msg.chat.id)
+        .await?;
+        return Ok(());
+    }
+
     match cmd {
         Command::Help => {
             bot.send_message(Command::descriptions().to_string()).chat_id(msg.chat.id).await?;
@@ -72,6 +91,27 @@ async fn action(bot: Bot, msg: Message, cmd: Command) -> ResponseResult<()> {
     };
 
     Ok(())
+}
+
+async fn sender_can_restrict<E, F>(
+    msg: &Message,
+    get_member: impl FnOnce(ChatId, UserId) -> F,
+) -> bool
+where
+    F: Future<Output = Result<ChatMember, E>>,
+    E: std::fmt::Display,
+{
+    // Messages sent on behalf of chats can include a synthetic `from` user.
+    let Some(sender) = msg.from.as_ref().filter(|_| msg.sender_chat.is_none()) else {
+        return false;
+    };
+    match get_member(msg.chat.id, sender.id).await {
+        Ok(member) => member.kind.can_restrict_members(),
+        Err(err) => {
+            log::warn!("Could not verify moderation permissions in {}: {err}", msg.chat.id);
+            false
+        }
+    }
 }
 
 // Kick a user with a replied message.
@@ -139,5 +179,77 @@ fn calc_restrict_time(time: u64, unit: UnitOfTime) -> Duration {
         UnitOfTime::Hours => Duration::try_hours(time as i64).unwrap(),
         UnitOfTime::Minutes => Duration::try_minutes(time as i64).unwrap(),
         UnitOfTime::Seconds => Duration::try_seconds(time as i64).unwrap(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn moderation_checks_sender_in_the_current_chat_and_fails_closed() {
+        let sender = json!({"id": 42, "is_bot": false, "first_name": "Sender"});
+        let mut msg: Message = serde_json::from_value(json!({
+            "message_id": 1, "date": 0, "text": "/kick", "from": sender,
+            "chat": {"id": -123, "type": "group", "title": "Group"},
+            "reply_to_message": {
+                "message_id": 2, "date": 0, "text": "message",
+                "chat": {"id": -123, "type": "group", "title": "Group"},
+                "from": {"id": 43, "is_bot": false, "first_name": "Target"}
+            }
+        }))
+        .unwrap();
+
+        let owner = serde_json::from_value(json!({
+            "user": sender, "status": "creator", "is_anonymous": false
+        }))
+        .unwrap();
+        let member = serde_json::from_value(json!({"user": sender, "status": "member"})).unwrap();
+        assert!(
+            sender_can_restrict(&msg, |chat, user| async move {
+                assert_eq!((chat, user), (ChatId(-123), UserId(42)));
+                Ok::<_, &str>(owner)
+            })
+            .await
+        );
+        assert!(!sender_can_restrict(&msg, |_, _| async { Ok::<_, &str>(member) }).await);
+        for allowed in [false, true] {
+            let admin = serde_json::from_value(json!({
+                "user": sender,
+                "status": "administrator",
+                "is_anonymous": false,
+                "can_be_edited": false,
+                "can_manage_chat": true,
+                "can_change_info": false,
+                "can_delete_messages": false,
+                "can_manage_video_chats": false,
+                "can_invite_users": false,
+                "can_restrict_members": allowed,
+                "can_promote_members": false
+            }))
+            .unwrap();
+            assert_eq!(
+                sender_can_restrict(&msg, |_, _| async { Ok::<_, &str>(admin) }).await,
+                allowed
+            );
+        }
+        assert!(!sender_can_restrict(&msg, |_, _| async { Err("lookup failed") }).await);
+
+        msg.sender_chat = Some(msg.chat.clone());
+        assert!(
+            !sender_can_restrict(&msg, |_, _| -> std::future::Ready<Result<ChatMember, &str>> {
+                panic!("must not check an anonymous sender")
+            })
+            .await
+        );
+        msg.sender_chat = None;
+        msg.from = None;
+        assert!(
+            !sender_can_restrict(&msg, |_, _| -> std::future::Ready<Result<ChatMember, &str>> {
+                panic!("must not check an unknown sender")
+            })
+            .await
+        );
     }
 }

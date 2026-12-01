@@ -201,6 +201,10 @@ name = "buttons"
 required-features = ["macros", "ctrlc_handler"]
 
 [[example]]
+name = "chat_member_updates"
+required-features = ["ctrlc_handler"]
+
+[[example]]
 name = "command"
 required-features = ["macros", "ctrlc_handler"]
 
@@ -211,6 +215,7 @@ required-features = [
     "redis-storage",
     "bincode-serializer",
     "macros",
+    "ctrlc_handler",
 ]
 
 [[example]]
@@ -255,4 +260,8 @@ required-features = ["ctrlc_handler"]
 
 [[example]]
 name = "middlewares"
+required-features = ["ctrlc_handler"]
+
+[[example]]
+name = "middlewares_fallible"
 required-features = ["ctrlc_handler"]
