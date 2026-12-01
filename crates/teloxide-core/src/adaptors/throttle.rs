@@ -182,6 +182,7 @@ impl<B> Throttle<B> {
 enum ChatIdHash {
     Id(ChatId),
     ChannelUsernameHash(u64),
+    Unknown,
 }
 
 impl ChatIdHash {
@@ -189,6 +190,7 @@ impl ChatIdHash {
         match self {
             &Self::Id(id) => id.is_channel_or_supergroup(),
             Self::ChannelUsernameHash(_) => true,
+            Self::Unknown => false,
         }
     }
 }

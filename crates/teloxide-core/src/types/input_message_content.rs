@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::types::{
     InputMessageContentRichMessage, LabeledPrice, LinkPreviewOptions, LivePeriod, MessageEntity,
-    ParseMode,
+    ParseMode, WidgetId,
 };
 
 /// This object represents the content of a message to be sent as a result of an
@@ -27,6 +27,59 @@ pub enum InputMessageContent {
     Contact(InputMessageContentContact),
     Invoice(InputMessageContentInvoice),
     RichMessage(InputMessageContentRichMessage),
+    Widget(InputWidgetMessageContent),
+    SharedWidget(InputSharedWidgetMessageContent),
+}
+
+/// Content of an inline message with a new HTML widget.
+/// Telegram does not currently allow widgets in production inline results.
+#[serde_with::skip_serializing_none]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct InputWidgetMessageContent {
+    /// HTML code, 1–32768 bytes and no more than 4096 bytes compressed with
+    /// zlib at the maximum compression level.
+    pub html: String,
+    /// Width in logical pixels, or `None` to fill the message bubble.
+    pub width: Option<u32>,
+    /// Height in logical pixels, or `None` if not fixed.
+    pub height: Option<u32>,
+    /// Data available wherever the widget is shown, up to 1024 bytes.
+    pub public_data: Option<String>,
+    /// Data specific to the message, up to 1024 bytes.
+    pub chat_data: Option<String>,
+    /// Caption, up to 1024 characters after parsing entities.
+    pub caption: Option<String>,
+    /// Mode for parsing entities in the caption.
+    pub parse_mode: Option<ParseMode>,
+    /// Caption entities, which can be specified instead of `parse_mode`.
+    pub caption_entities: Option<Vec<MessageEntity>>,
+    /// Whether the caption should be displayed above the widget.
+    pub show_caption_above_media: Option<bool>,
+    /// Whether the widget may send queries to the bot.
+    pub allow_queries: Option<bool>,
+    /// Whether each message sent from the result creates a new shared widget.
+    pub is_shared: Option<bool>,
+}
+
+/// Content of an inline message with an existing shared widget.
+/// Telegram does not currently allow widgets in production inline results.
+#[serde_with::skip_serializing_none]
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct InputSharedWidgetMessageContent {
+    /// Identifier of the shared widget created by the bot.
+    pub widget_id: WidgetId,
+    /// Data specific to the message, up to 1024 bytes.
+    pub chat_data: Option<String>,
+    /// Caption, up to 1024 characters after parsing entities.
+    pub caption: Option<String>,
+    /// Mode for parsing entities in the caption.
+    pub parse_mode: Option<ParseMode>,
+    /// Caption entities, which can be specified instead of `parse_mode`.
+    pub caption_entities: Option<Vec<MessageEntity>>,
+    /// Whether the caption should be displayed above the widget.
+    pub show_caption_above_media: Option<bool>,
 }
 /// Represents the content of a text message to be sent as the result of an
 /// inline query.

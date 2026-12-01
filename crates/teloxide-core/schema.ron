@@ -40,7 +40,7 @@
 //! [github]: https://github.com/WaffleLapkin/tg-methods-schema
 
 Schema(
-    api_version: ApiVersion(ver: "10.3", date: "August 24, 2026"),
+    api_version: ApiVersion(ver: "10.4", date: "November 9, 2026"),
     methods: [
         Method(
             names: ("getUpdates", "GetUpdates", "get_updates"),
@@ -232,8 +232,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)")
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -388,8 +388,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)")
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")
                 ),
                 Param(
                     name: "message_thread_id",
@@ -614,14 +614,7 @@ Schema(
         Method(
             names: ("copyMessage", "CopyMessage", "copy_message"),
             return_ty: RawTy("MessageId"),
-            doc: Doc(
-                md: "Use this method to copy messages of any kind. Service messages, paid media messages, giveaway messages, giveaway winners messages, and invoice messages can't be copied. A quiz [Poll] can be copied only if the value of the field *correct_option_id* is known to the bot. The method is analogous to the method [forwardMessage], but the copied message doesn't have a link to the original message. Returns the [MessageId] of the sent message on success.",
-                md_links: {
-                    "Poll": "https://core.telegram.org/bots/api#poll",
-                    "forwardMessage": "https://core.telegram.org/bots/api#forwardmessage",
-                    "MessageId": "https://core.telegram.org/bots/api#messageid",
-                },
-            ),
+            doc: Doc(md: "Use this method to copy messages of any kind. Service messages, paid media messages, giveaway messages, giveaway winners messages, invoice messages, and widget messages can't be copied. A quiz [poll] can be copied only if the value of the field *correct_option_ids* is known to the bot. The method is analogous to the method [forwardMessage], but the copied message doesn't have a link to the original message. Returns the [MessageId] of the sent message on success.", md_links: {"poll": "https://core.telegram.org/bots/api#poll", "forwardMessage": "https://core.telegram.org/bots/api#forwardmessage", "MessageId": "https://core.telegram.org/bots/api#messageid"}),
             tg_doc: "https://core.telegram.org/bots/api#copymessage",
             tg_category: "Available methods",
             params: [
@@ -727,14 +720,7 @@ Schema(
         Method(
             names: ("copyMessages", "CopyMessages", "copy_messages"),
             return_ty: ArrayOf(RawTy("MessageId")),
-            doc: Doc(
-                md: "Use this method to copy messages of any kind. If some of the specified messages can't be found or copied, they are skipped. Service messages, paid media messages, giveaway messages, giveaway winners messages, and invoice messages can't be copied. A quiz [Poll] can be copied only if the value of the field *correct_option_id* is known to the bot. The method is analogous to the method [forwardMessages], but the copied messages don't have a link to the original message. Album grouping is kept for copied messages. On success, an array of [MessageId] of the sent messages is returned.",
-                md_links: {
-                    "Poll": "https://core.telegram.org/bots/api#poll",
-                    "forwardMessages": "https://core.telegram.org/bots/api#forwardmessages",
-                    "MessageId": "https://core.telegram.org/bots/api#messageid",
-                },
-            ),
+            doc: Doc(md: "Use this method to copy messages of any kind. If some of the specified messages can't be found or copied, they are skipped. Service messages, paid media messages, giveaway messages, giveaway winners messages, invoice messages, and widget messages can't be copied. A quiz [poll] can be copied only if the value of the field *correct_option_ids* is known to the bot. The method is analogous to the method [forwardMessages], but the copied messages don't have a link to the original message. Album grouping is kept for copied messages. On success, an Array of [MessageId] of the sent messages is returned.", md_links: {"poll": "https://core.telegram.org/bots/api#poll", "forwardMessages": "https://core.telegram.org/bots/api#forwardmessages", "MessageId": "https://core.telegram.org/bots/api#messageid"}),
             tg_doc: "https://core.telegram.org/bots/api#copymessages",
             tg_category: "Available methods",
             params: [
@@ -800,8 +786,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)")
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -908,7 +894,7 @@ Schema(
             tg_category: "Available methods",
             params: [
                 Param(name: "business_connection_id", ty: Option(RawTy("BusinessConnectionId")), descr: Doc(md: "Unique identifier of the business connection on behalf of which the message will be sent")),
-                Param(name: "chat_id", ty: RawTy("Recipient"), descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)")),
+                Param(name: "chat_id", ty: Option(RawTy("Recipient")), descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")),
                 Param(name: "ephemeral_message_parameters", ty: Option(RawTy("EphemeralMessageParameters")), descr: Doc(md: "A JSON-serialized object containing the parameters of the ephemeral message to send")),
                 Param(name: "message_thread_id", ty: Option(RawTy("ThreadId")), descr: Doc(md: "Unique identifier for the target message thread (topic) of a forum; for forum supergroups and private chats of bots with forum topic mode enabled only")),
                 Param(name: "direct_messages_topic_id", ty: Option(RawTy("TopicId")), descr: Doc(md: "Identifier of the direct messages topic to which the message will be sent; required if the message is sent to a direct messages chat")),
@@ -948,8 +934,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -1078,8 +1064,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -1201,8 +1187,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -1360,8 +1346,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -1504,8 +1490,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -1619,8 +1605,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -1708,6 +1694,57 @@ Schema(
                     ),
 
                 ),
+            ],
+        ),
+        Method(
+            names: ("sendWidget", "SendWidget", "send_widget"),
+            return_ty: RawTy("Message"),
+            doc: Doc(md: "Use this method to send a message with an [HTML widget]. Currently, in the production environment, widgets can be sent only to private chats, and sent widgets automatically have protected content and therefore can't be forwarded. On success, the sent [Message] is returned.", md_links: {"HTML widget": "https://core.telegram.org/bots/widgets", "Message": "https://core.telegram.org/bots/api#message"}),
+            tg_doc: "https://core.telegram.org/bots/api#sendwidget",
+            tg_category: "Available methods",
+            params: [
+                Param(name: "chat_id", ty: RawTy("Recipient"), descr: Doc(md: "Unique identifier for the target chat or username of the target supergroup in the format `@username`")),
+                Param(name: "message_thread_id", ty: Option(RawTy("ThreadId")), descr: Doc(md: "Unique identifier for the target message thread (topic) of a forum; for forum supergroups and private chats of bots with forum topic mode enabled only")),
+                Param(name: "html", ty: String, descr: Doc(md: "HTML code of the widget, 1-32768 bytes. The code must not exceed 4096 bytes when compressed by zlib with the maximum compression level.")),
+                Param(name: "width", ty: Option(u32), descr: Doc(md: "Width of the widget in logical pixels; omit if the widget must occupy the whole width of the message bubble. The width is clamped by the app to the range from 200 to the maximum width of the message bubble.")),
+                Param(name: "height", ty: Option(u32), descr: Doc(md: "Height of the widget in logical pixels; omit if the height of the widget isn't fixed. The height is clamped by the app to the range 50-600.")),
+                Param(name: "public_data", ty: Option(String), descr: Doc(md: "Public data of the widget, 0-1024 bytes, which will be available wherever the widget is shown. If the widget is shared, then all messages with it will have the same public data.")),
+                Param(name: "chat_data", ty: Option(String), descr: Doc(md: "Data of the widget, which is specific to the message, 0-1024 bytes")),
+                Param(name: "caption", ty: Option(String), descr: Doc(md: "Widget caption, 0-1024 characters after entities parsing")),
+                Param(name: "parse_mode", ty: Option(RawTy("ParseMode")), descr: Doc(md: "Mode for parsing entities in the widget caption. See [formatting options] for more details.", md_links: {"formatting options": "https://core.telegram.org/bots/api#formatting-options"})),
+                Param(name: "caption_entities", ty: Option(ArrayOf(RawTy("MessageEntity"))), descr: Doc(md: "A JSON-serialized list of special entities that appear in the caption, which can be specified instead of *parse_mode*")),
+                Param(name: "show_caption_above_media", ty: Option(bool), descr: Doc(md: "Pass *True* if the caption must be shown above the widget")),
+                Param(name: "allow_queries", ty: Option(bool), descr: Doc(md: "Pass *True* to allow the widget to send queries to the bot")),
+                Param(name: "is_shared", ty: Option(bool), descr: Doc(md: "Pass *True* to create a shared widget, which can be sent again using the method [sendSharedWidget]", md_links: {"sendSharedWidget": "https://core.telegram.org/bots/api#sendsharedwidget"})),
+                Param(name: "disable_notification", ty: Option(bool), descr: Doc(md: "Sends the message [silently]. Users will receive a notification with no sound.", md_links: {"silently": "https://telegram.org/blog/channels-2-0#silent-messages"})),
+                Param(name: "protect_content", ty: Option(bool), descr: Doc(md: "Protects the contents of the sent message from forwarding and saving")),
+                Param(name: "allow_paid_broadcast", ty: Option(bool), descr: Doc(md: "Pass *True* to allow up to 1000 messages per second, ignoring [broadcasting limits] for a fee of 0.1 Telegram Stars per message. The relevant Stars will be withdrawn from the bot's balance.", md_links: {"broadcasting limits": "https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bot-39s-subscribers-at-once"})),
+                Param(name: "message_effect_id", ty: Option(RawTy("EffectId")), descr: Doc(md: "Unique identifier of the message effect to be added to the message; for private chats only")),
+                Param(name: "reply_parameters", ty: Option(RawTy("ReplyParameters")), descr: Doc(md: "Description of the message to reply to")),
+                Param(name: "reply_markup", ty: Option(RawTy("ReplyMarkup")), descr: Doc(md: "Additional interface options. A JSON-serialized object for an [inline keyboard], [custom reply keyboard], instructions to remove a reply keyboard or to force a reply from the user.", md_links: {"inline keyboard": "https://core.telegram.org/bots/features#inline-keyboards", "custom reply keyboard": "https://core.telegram.org/bots/features#keyboards"})),
+            ],
+        ),
+        Method(
+            names: ("sendSharedWidget", "SendSharedWidget", "send_shared_widget"),
+            return_ty: RawTy("Message"),
+            doc: Doc(md: "Use this method to send again a shared widget created by the bot. Currently, in the production environment, widgets can be sent only to private chats, and sent widgets automatically have protected content and therefore can't be forwarded. On success, the sent [Message] is returned.", md_links: {"Message": "https://core.telegram.org/bots/api#message"}),
+            tg_doc: "https://core.telegram.org/bots/api#sendsharedwidget",
+            tg_category: "Available methods",
+            params: [
+                Param(name: "chat_id", ty: RawTy("Recipient"), descr: Doc(md: "Unique identifier for the target chat or username of the target supergroup in the format `@username`")),
+                Param(name: "message_thread_id", ty: Option(RawTy("ThreadId")), descr: Doc(md: "Unique identifier for the target message thread (topic) of a forum; for forum supergroups and private chats of bots with forum topic mode enabled only")),
+                Param(name: "widget_id", ty: RawTy("WidgetId"), descr: Doc(md: "Unique identifier of the shared widget")),
+                Param(name: "chat_data", ty: Option(String), descr: Doc(md: "Data of the widget, which is specific to the message, 0-1024 bytes")),
+                Param(name: "caption", ty: Option(String), descr: Doc(md: "Widget caption, 0-1024 characters after entities parsing")),
+                Param(name: "parse_mode", ty: Option(RawTy("ParseMode")), descr: Doc(md: "Mode for parsing entities in the widget caption. See [formatting options] for more details.", md_links: {"formatting options": "https://core.telegram.org/bots/api#formatting-options"})),
+                Param(name: "caption_entities", ty: Option(ArrayOf(RawTy("MessageEntity"))), descr: Doc(md: "A JSON-serialized list of special entities that appear in the caption, which can be specified instead of *parse_mode*")),
+                Param(name: "show_caption_above_media", ty: Option(bool), descr: Doc(md: "Pass *True* if the caption must be shown above the widget")),
+                Param(name: "disable_notification", ty: Option(bool), descr: Doc(md: "Sends the message [silently]. Users will receive a notification with no sound.", md_links: {"silently": "https://telegram.org/blog/channels-2-0#silent-messages"})),
+                Param(name: "protect_content", ty: Option(bool), descr: Doc(md: "Protects the contents of the sent message from forwarding and saving")),
+                Param(name: "allow_paid_broadcast", ty: Option(bool), descr: Doc(md: "Pass *True* to allow up to 1000 messages per second, ignoring [broadcasting limits] for a fee of 0.1 Telegram Stars per message. The relevant Stars will be withdrawn from the bot's balance.", md_links: {"broadcasting limits": "https://core.telegram.org/bots/faq#how-can-i-message-all-of-my-bot-39s-subscribers-at-once"})),
+                Param(name: "message_effect_id", ty: Option(RawTy("EffectId")), descr: Doc(md: "Unique identifier of the message effect to be added to the message; for private chats only")),
+                Param(name: "reply_parameters", ty: Option(RawTy("ReplyParameters")), descr: Doc(md: "Description of the message to reply to")),
+                Param(name: "reply_markup", ty: Option(RawTy("ReplyMarkup")), descr: Doc(md: "Additional interface options. A JSON-serialized object for an [inline keyboard], [custom reply keyboard], instructions to remove a reply keyboard or to force a reply from the user.", md_links: {"inline keyboard": "https://core.telegram.org/bots/features#inline-keyboards", "custom reply keyboard": "https://core.telegram.org/bots/features#keyboards"})),
             ],
         ),
         Method(
@@ -1901,8 +1938,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)"),
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query"),
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -2256,8 +2293,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)")
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -2380,8 +2417,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)")
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -4109,6 +4146,26 @@ Schema(
             ],
         ),
         Method(
+            names: ("getChatShareThemeBackdrops", "GetChatShareThemeBackdrops", "get_chat_share_theme_backdrops"),
+            return_ty: RawTy("ChatShareThemeBackdrops"),
+            doc: Doc(md: "Use this method to get the list of backdrops, which can be used as the background of a theme of the screen for sharing a link to a user or a chat. Requires no parameters. Returns a [ChatShareThemeBackdrops] object.", md_links: {"ChatShareThemeBackdrops": "https://core.telegram.org/bots/api#chatsharethemebackdrops"}),
+            tg_doc: "https://core.telegram.org/bots/api#getchatsharethemebackdrops",
+            tg_category: "Available methods",
+            params: [
+            ],
+        ),
+        Method(
+            names: ("answerWidgetQuery", "AnswerWidgetQuery", "answer_widget_query"),
+            return_ty: True,
+            doc: Doc(md: "Use this method to send an answer to a query from a widget. The query must be answered within 15 seconds. The answer is received only by the widget that sent the query and doesn't change data of the widget; use [editMessageWidgetData] or [editSharedWidgetData] to change it. On success, *True* is returned.", md_links: {"editMessageWidgetData": "https://core.telegram.org/bots/api#editmessagewidgetdata", "editSharedWidgetData": "https://core.telegram.org/bots/api#editsharedwidgetdata"}),
+            tg_doc: "https://core.telegram.org/bots/api#answerwidgetquery",
+            tg_category: "Available methods",
+            params: [
+                Param(name: "widget_query_id", ty: RawTy("WidgetQueryId"), descr: Doc(md: "Unique identifier for the query to be answered")),
+                Param(name: "data", ty: Option(String), descr: Doc(md: "Data to be returned to the widget, 0-1024 bytes")),
+            ],
+        ),
+        Method(
             names: ("answerCallbackQuery", "AnswerCallbackQuery", "answer_callback_query"),
             return_ty: True,
             doc: Doc(
@@ -4867,6 +4924,45 @@ Schema(
             ],
         ),
         Method(
+            names: ("editMessageWidgetData", "EditMessageWidgetData", "edit_message_widget_data"),
+            return_ty: True,
+            doc: Doc(md: "Use this method to edit data of a widget in a message sent by the bot or via the bot (for inline bots). Public data of a shared widget can be changed at most once per second. On success, *True* is returned."),
+            tg_doc: "https://core.telegram.org/bots/api#editmessagewidgetdata",
+            tg_category: "Updating messages",
+            sibling: Some("editMessageWidgetDataInline"),
+            params: [
+                Param(name: "chat_id", ty: RawTy("Recipient"), descr: Doc(md: "Unique identifier for the target chat or username of the target supergroup in the format `@username`.")),
+                Param(name: "message_id", ty: RawTy("MessageId"), descr: Doc(md: "Identifier of the message with the widget.")),
+                Param(name: "public_data", ty: Option(String), descr: Doc(md: "New public data of the widget, 0-1024 bytes; pass an empty string to remove the public data. If omitted, then the public data isn't changed.")),
+                Param(name: "chat_data", ty: Option(String), descr: Doc(md: "New data of the widget, which is specific to the message, 0-1024 bytes; pass an empty string to remove the data. If omitted, then the data isn't changed.")),
+            ],
+        ),
+        Method(
+            names: ("editMessageWidgetDataInline", "EditMessageWidgetDataInline", "edit_message_widget_data_inline"),
+            return_ty: True,
+            doc: Doc(md: "Use this method to edit data of a widget in a message sent by the bot or via the bot (for inline bots). Public data of a shared widget can be changed at most once per second. On success, *True* is returned."),
+            tg_doc: "https://core.telegram.org/bots/api#editmessagewidgetdata",
+            tg_category: "Updating messages",
+            sibling: Some("editMessageWidgetData"),
+            params: [
+                Param(name: "inline_message_id", ty: String, descr: Doc(md: "Required if *chat_id* and *message_id* are not specified. Identifier of the inline message.")),
+                Param(name: "public_data", ty: Option(String), descr: Doc(md: "New public data of the widget, 0-1024 bytes; pass an empty string to remove the public data. If omitted, then the public data isn't changed.")),
+                Param(name: "chat_data", ty: Option(String), descr: Doc(md: "New data of the widget, which is specific to the message, 0-1024 bytes; pass an empty string to remove the data. If omitted, then the data isn't changed.")),
+            ],
+        ),
+        Method(
+            names: ("editSharedWidgetData", "EditSharedWidgetData", "edit_shared_widget_data"),
+            return_ty: True,
+            doc: Doc(md: "Use this method to edit public data of a shared widget created by the bot. A shared widget can be edited at most once per second. On success, *True* is returned."),
+            tg_doc: "https://core.telegram.org/bots/api#editsharedwidgetdata",
+            tg_category: "Updating messages",
+            params: [
+                Param(name: "widget_id", ty: RawTy("WidgetId"), descr: Doc(md: "Unique identifier of the shared widget")),
+                Param(name: "public_data", ty: String, descr: Doc(md: "New public data of the widget, 0-1024 bytes; pass an empty string to remove the public data")),
+                Param(name: "cache_time", ty: Option(u32), descr: Doc(md: "The maximum amount of time in seconds that the public data of the widget may be cached client-side; 5-3600. If omitted, then the current value is kept, which is 30 by default.")),
+            ],
+        ),
+        Method(
             names: ("editMessageReplyMarkup", "EditMessageReplyMarkup", "edit_message_reply_markup"),
             return_ty: RawTy("Message"),
             doc: Doc(md: "Use this method to edit only the reply markup of messages. On success, the edited Message is returned. Note that business messages that were not sent by the bot and do not contain an inline keyboard can only be edited within **48 hours** from the time they were sent."),
@@ -5298,8 +5394,8 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: RawTy("Recipient"),
-                    descr: Doc(md: "Unique identifier for the target chat or username of the target channel (in the format `@channelusername`).")
+                    ty: Option(RawTy("Recipient")),
+                    descr: Doc(md: "Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query")
                 ),
                 Param(
                     name: "ephemeral_message_parameters",
@@ -5880,6 +5976,8 @@ Schema(
                     ty: Option(String),
                     descr: Doc(md: "Custom description for the verification; 0-70 characters. Must be empty if the organization isn't allowed to provide a custom verification description.")
                 ),
+                Param(name: "custom_description_parse_mode", ty: Option(RawTy("ParseMode")), descr: Doc(md: "Mode for parsing entities in the custom description. See [formatting options] for more details. Only “text_link” entities are supported.", md_links: {"formatting options": "https://core.telegram.org/bots/api#formatting-options"})),
+                Param(name: "custom_description_entities", ty: Option(ArrayOf(RawTy("MessageEntity"))), descr: Doc(md: "A JSON-serialized list of special entities that appear in the custom description, which can be specified instead of *custom_description_parse_mode*. Only “text_link” entities are supported.")),
             ]
         ),
         Method(
@@ -5902,6 +6000,8 @@ Schema(
                     ty: Option(String),
                     descr: Doc(md: "Custom description for the verification; 0-70 characters. Must be empty if the organization isn't allowed to provide a custom verification description.")
                 ),
+                Param(name: "custom_description_parse_mode", ty: Option(RawTy("ParseMode")), descr: Doc(md: "Mode for parsing entities in the custom description. See [formatting options] for more details. Only “text_link” entities are supported.", md_links: {"formatting options": "https://core.telegram.org/bots/api#formatting-options"})),
+                Param(name: "custom_description_entities", ty: Option(ArrayOf(RawTy("MessageEntity"))), descr: Doc(md: "A JSON-serialized list of special entities that appear in the custom description, which can be specified instead of *custom_description_parse_mode*. Only “text_link” entities are supported.")),
             ]
         ),
         Method(
@@ -6384,6 +6484,27 @@ Schema(
                     descr: Doc(md: "The maximum number of gifts to be returned; 1-100. Defaults to 100")
                 ),
             ]
+        ),
+        Method(
+            names: ("getUniqueGift", "GetUniqueGift", "get_unique_gift"),
+            return_ty: RawTy("UniqueGift"),
+            doc: Doc(md: "Use this method to get information about a unique gift by its name. Returns a [UniqueGift] object on success.", md_links: {"UniqueGift": "https://core.telegram.org/bots/api#uniquegift"}),
+            tg_doc: "https://core.telegram.org/bots/api#getuniquegift",
+            tg_category: "Gifts",
+            params: [
+                Param(name: "name", ty: String, descr: Doc(md: "Unique name of the gift")),
+            ],
+        ),
+        Method(
+            names: ("deleteBusinessAccountGift", "DeleteBusinessAccountGift", "delete_business_account_gift"),
+            return_ty: True,
+            doc: Doc(md: "Deletes a regular gift owned by a managed business account without receiving Telegram Stars for it. Requires the *can_convert_gifts_to_stars* business bot right. The gift can be deleted only if it isn't limited (the field *total_count* of the [Gift] is omitted) and wasn't refunded. Returns *True* on success.", md_links: {"Gift": "https://core.telegram.org/bots/api#gift"}),
+            tg_doc: "https://core.telegram.org/bots/api#deletebusinessaccountgift",
+            tg_category: "Gifts",
+            params: [
+                Param(name: "business_connection_id", ty: RawTy("BusinessConnectionId"), descr: Doc(md: "Unique identifier of the business connection")),
+                Param(name: "owned_gift_id", ty: RawTy("OwnedGiftId"), descr: Doc(md: "Unique identifier of the regular gift that should be deleted")),
+            ],
         ),
         Method(
             names: ("convertGiftToStars", "ConvertGiftToStars", "convert_gift_to_stars"),

@@ -43,6 +43,8 @@ pub(crate) fn mentioned_users_from_entities(
         | Url
         | Email
         | PhoneNumber
+        | BankCardNumber
+        | TonAddress
         | Bold
         | Blockquote
         | ExpandableBlockquote

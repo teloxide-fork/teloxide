@@ -3,7 +3,10 @@ use std::sync::Arc;
 use url::Url;
 
 use crate::{
-    adaptors::{throttle::ThrottlingRequest, Throttle},
+    adaptors::{
+        throttle::{ChatIdHash, ThrottlingRequest},
+        Throttle,
+    },
     errors::AsResponseParameters,
     requests::{HasPayload, Requester},
     types::*,
@@ -14,6 +17,29 @@ macro_rules! f {
         ThrottlingRequest {
             request: Arc::new($this.inner().$m($($arg),*)),
             chat_id: |p| (&p.payload_ref().chat_id).into(),
+            worker: $this.queue.clone(),
+        }
+    };
+}
+
+macro_rules! f_optional_chat {
+    ($m:ident $this:ident ($($arg:ident : $T:ty),*)) => {
+        ThrottlingRequest {
+            request: Arc::new($this.inner().$m($($arg),*)),
+            // Telegram resolves the destination from the query when no receiver
+            // was specified. Keep these requests in a shared bucket so they
+            // still respect the global rate limit and retry behavior.
+            chat_id: |p| {
+                let payload = p.payload_ref();
+                let chat_ignored = payload.ephemeral_message_parameters.as_ref().is_some_and(|params| {
+                    params.receiver_user_id.is_none() && params.callback_query_id.is_some()
+                });
+                if chat_ignored {
+                    ChatIdHash::Unknown
+                } else {
+                    payload.chat_id.as_ref().map_or(ChatIdHash::Unknown, Into::into)
+                }
+            },
             worker: $this.queue.clone(),
         }
     };
@@ -41,6 +67,9 @@ impl<B: Requester> Requester for Throttle<B>
 where
     B::Err: AsResponseParameters,
 
+    B::SendWidget: Clone + Send + Sync + 'static,
+    B::SendSharedWidget: Clone + Send + Sync + 'static,
+    B::EditMessageWidgetData: Clone + Send + Sync + 'static,
     B::SendMessage: Clone + Send + Sync + 'static,
     B::SendRichMessage: Clone + Send + Sync + 'static,
     B::ForwardMessage: Clone + Send + Sync + 'static,
@@ -79,29 +108,18 @@ where
     type Err = B::Err;
 
     requester_forward! {
-        send_message,
-        send_rich_message,
         forward_message,
         forward_messages,
         copy_message,
         copy_messages,
-        send_photo,
-        send_live_photo,
-        send_audio,
-        send_document,
-        send_video,
-        send_animation,
-        send_voice,
-        send_video_note,
+        edit_message_widget_data,
+        send_shared_widget,
+        send_widget,
         send_paid_media,
         send_media_group,
-        send_location,
-        send_venue,
-        send_contact,
         send_poll,
         send_checklist,
         send_dice,
-        send_sticker,
         send_invoice,
         send_game,
         create_forum_topic,
@@ -117,7 +135,31 @@ where
     }
 
     requester_forward! {
+        send_message,
+        send_rich_message,
+        send_animation,
+        send_audio,
+        send_contact,
+        send_document,
+        send_live_photo,
+        send_location,
+        send_photo,
+        send_sticker,
+        send_venue,
+        send_video,
+        send_video_note,
+        send_voice
+        => f_optional_chat, fty
+    }
+
+    requester_forward! {
         get_me,
+        get_chat_share_theme_backdrops,
+        answer_widget_query,
+        get_unique_gift,
+        delete_business_account_gift,
+        edit_message_widget_data_inline,
+        edit_shared_widget_data,
         log_out,
         close,
         get_updates,

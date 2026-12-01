@@ -6,8 +6,10 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct EphemeralMessageParameters {
-    /// Identifier of the user that can receive the ephemeral message.
-    pub receiver_user_id: UserId,
+    /// Identifier of the recipient. Required unless replying to a callback
+    /// query. If omitted, Telegram derives the recipient and chat from the
+    /// query.
+    pub receiver_user_id: Option<UserId>,
 
     /// Identifier of the callback query that resulted in the message.
     pub callback_query_id: Option<String>,
@@ -19,7 +21,21 @@ pub struct EphemeralMessageParameters {
 
 impl EphemeralMessageParameters {
     pub const fn new(receiver_user_id: UserId) -> Self {
-        Self { receiver_user_id, callback_query_id: None, replace_callback_query_message: false }
+        Self {
+            receiver_user_id: Some(receiver_user_id),
+            callback_query_id: None,
+            replace_callback_query_message: false,
+        }
+    }
+
+    /// Creates a reply to a callback query without specifying a chat or user.
+    #[must_use]
+    pub fn from_callback_query(callback_query_id: impl Into<String>) -> Self {
+        Self {
+            receiver_user_id: None,
+            callback_query_id: Some(callback_query_id.into()),
+            replace_callback_query_message: false,
+        }
     }
 
     pub fn callback_query_id(mut self, value: impl Into<String>) -> Self {
@@ -44,7 +60,16 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(params.receiver_user_id, UserId(1));
+        assert_eq!(params.receiver_user_id, Some(UserId(1)));
         assert_eq!(serde_json::to_value(params).unwrap()["callback_query_id"], "q");
+    }
+
+    #[test]
+    fn callback_query_reply_omits_recipient() {
+        let params = EphemeralMessageParameters::from_callback_query("q");
+        assert_eq!(
+            serde_json::to_value(params).unwrap(),
+            serde_json::json!({"callback_query_id":"q"})
+        );
     }
 }

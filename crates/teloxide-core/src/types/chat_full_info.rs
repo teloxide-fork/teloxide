@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::types::{
     AcceptedGiftTypes, Audio, Birthdate, BusinessIntro, BusinessLocation, BusinessOpeningHours,
-    Chat, ChatId, ChatLocation, ChatPermissions, ChatPhoto, Community, Message, ReactionType,
-    Seconds, UniqueGiftColors, User, UserRating,
+    Chat, ChatId, ChatLocation, ChatPermissions, ChatPhoto, ChatShareTheme, Community, Message,
+    ReactionType, Seconds, TonWalletCard, UniqueGiftColors, User, UserRating,
 };
 
 /// Custom emoji identifier.
@@ -122,6 +122,12 @@ pub struct ChatFullInfo {
 
     /// Information about the community to which the chat belongs.
     pub community: Option<Community>,
+
+    /// For private chats, the TON wallet card displayed on the user's profile.
+    pub ton_wallet_card: Option<TonWalletCard>,
+
+    /// Theme shown when sharing a link to a user or chat, if not the default.
+    pub share_theme: Option<ChatShareTheme>,
 }
 
 #[serde_with::skip_serializing_none]
@@ -783,6 +789,8 @@ mod tests {
             max_reaction_count: 0,
             guard_bot: None,
             community: Some(Community { id: 1, name: "Rust".into() }),
+            ton_wallet_card: None,
+            share_theme: None,
         };
         let actual = from_str(
             r#"{
@@ -853,6 +861,8 @@ mod tests {
             max_reaction_count: 0,
             guard_bot: None,
             community: None,
+            ton_wallet_card: None,
+            share_theme: None,
         };
         eprintln!("{}", to_string(&chat).unwrap());
         assert_eq!(
@@ -920,6 +930,8 @@ mod tests {
             max_reaction_count: 0,
             guard_bot: None,
             community: None,
+            ton_wallet_card: None,
+            share_theme: None,
         };
 
         let json = to_string(&chat).unwrap();

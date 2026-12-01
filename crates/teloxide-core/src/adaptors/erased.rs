@@ -189,6 +189,15 @@ where
 
     requester_forward! {
         get_me,
+        send_widget,
+        send_shared_widget,
+        get_chat_share_theme_backdrops,
+        answer_widget_query,
+        get_unique_gift,
+        delete_business_account_gift,
+        edit_message_widget_data,
+        edit_message_widget_data_inline,
+        edit_shared_widget_data,
         log_out,
         close,
         get_updates,
@@ -400,17 +409,59 @@ trait ErasableRequester<'a> {
 
     fn get_webhook_info(&self) -> ErasedRequest<'a, GetWebhookInfo, Self::Err>;
 
+    fn send_widget(
+        &self,
+        chat_id: Recipient,
+        html: String,
+    ) -> ErasedRequest<'a, SendWidget, Self::Err>;
+
+    fn send_shared_widget(
+        &self,
+        chat_id: Recipient,
+        widget_id: WidgetId,
+    ) -> ErasedRequest<'a, SendSharedWidget, Self::Err>;
+
+    fn get_chat_share_theme_backdrops(
+        &self,
+    ) -> ErasedRequest<'a, GetChatShareThemeBackdrops, Self::Err>;
+
+    fn answer_widget_query(
+        &self,
+        widget_query_id: WidgetQueryId,
+    ) -> ErasedRequest<'a, AnswerWidgetQuery, Self::Err>;
+
+    fn get_unique_gift(&self, name: String) -> ErasedRequest<'a, GetUniqueGift, Self::Err>;
+
+    fn delete_business_account_gift(
+        &self,
+        business_connection_id: BusinessConnectionId,
+        owned_gift_id: OwnedGiftId,
+    ) -> ErasedRequest<'a, DeleteBusinessAccountGift, Self::Err>;
+
+    fn edit_message_widget_data(
+        &self,
+        chat_id: Recipient,
+        message_id: MessageId,
+    ) -> ErasedRequest<'a, EditMessageWidgetData, Self::Err>;
+
+    fn edit_message_widget_data_inline(
+        &self,
+        inline_message_id: String,
+    ) -> ErasedRequest<'a, EditMessageWidgetDataInline, Self::Err>;
+
+    fn edit_shared_widget_data(
+        &self,
+        widget_id: WidgetId,
+        public_data: String,
+    ) -> ErasedRequest<'a, EditSharedWidgetData, Self::Err>;
+
     fn get_me(&self) -> ErasedRequest<'a, GetMe, Self::Err>;
 
     fn log_out(&self) -> ErasedRequest<'a, LogOut, Self::Err>;
 
     fn close(&self) -> ErasedRequest<'a, Close, Self::Err>;
 
-    fn send_message(
-        &self,
-        chat_id: Recipient,
-        text: String,
-    ) -> ErasedRequest<'a, SendMessage, Self::Err>;
+    fn send_message(&self, text: String) -> ErasedRequest<'a, SendMessage, Self::Err>;
 
     fn send_message_draft(
         &self,
@@ -420,7 +471,6 @@ trait ErasableRequester<'a> {
 
     fn send_rich_message(
         &self,
-        chat_id: Recipient,
         rich_message: InputRichMessage,
     ) -> ErasedRequest<'a, SendRichMessage, Self::Err>;
 
@@ -459,54 +509,26 @@ trait ErasableRequester<'a> {
         message_ids: Vec<MessageId>,
     ) -> ErasedRequest<'a, CopyMessages, Self::Err>;
 
-    fn send_photo(
-        &self,
-        chat_id: Recipient,
-        photo: InputFile,
-    ) -> ErasedRequest<'a, SendPhoto, Self::Err>;
+    fn send_photo(&self, photo: InputFile) -> ErasedRequest<'a, SendPhoto, Self::Err>;
 
     fn send_live_photo(
         &self,
-        chat_id: Recipient,
         live_photo: InputFile,
         photo: InputFile,
     ) -> ErasedRequest<'a, SendLivePhoto, Self::Err>;
 
-    fn send_audio(
-        &self,
-        chat_id: Recipient,
-        audio: InputFile,
-    ) -> ErasedRequest<'a, SendAudio, Self::Err>;
+    fn send_audio(&self, audio: InputFile) -> ErasedRequest<'a, SendAudio, Self::Err>;
 
-    fn send_document(
-        &self,
-        chat_id: Recipient,
-        document: InputFile,
-    ) -> ErasedRequest<'a, SendDocument, Self::Err>;
+    fn send_document(&self, document: InputFile) -> ErasedRequest<'a, SendDocument, Self::Err>;
 
-    fn send_video(
-        &self,
-        chat_id: Recipient,
-        video: InputFile,
-    ) -> ErasedRequest<'a, SendVideo, Self::Err>;
+    fn send_video(&self, video: InputFile) -> ErasedRequest<'a, SendVideo, Self::Err>;
 
-    fn send_animation(
-        &self,
-        chat_id: Recipient,
-        animation: InputFile,
-    ) -> ErasedRequest<'a, SendAnimation, Self::Err>;
+    fn send_animation(&self, animation: InputFile) -> ErasedRequest<'a, SendAnimation, Self::Err>;
 
-    fn send_voice(
-        &self,
-        chat_id: Recipient,
-        voice: InputFile,
-    ) -> ErasedRequest<'a, SendVoice, Self::Err>;
+    fn send_voice(&self, voice: InputFile) -> ErasedRequest<'a, SendVoice, Self::Err>;
 
-    fn send_video_note(
-        &self,
-        chat_id: Recipient,
-        video_note: InputFile,
-    ) -> ErasedRequest<'a, SendVideoNote, Self::Err>;
+    fn send_video_note(&self, video_note: InputFile)
+        -> ErasedRequest<'a, SendVideoNote, Self::Err>;
 
     fn send_paid_media(
         &self,
@@ -523,7 +545,6 @@ trait ErasableRequester<'a> {
 
     fn send_location(
         &self,
-        chat_id: Recipient,
         latitude: f64,
         longitude: f64,
     ) -> ErasedRequest<'a, SendLocation, Self::Err>;
@@ -564,7 +585,6 @@ trait ErasableRequester<'a> {
 
     fn send_venue(
         &self,
-        chat_id: Recipient,
         latitude: f64,
         longitude: f64,
         title: String,
@@ -573,7 +593,6 @@ trait ErasableRequester<'a> {
 
     fn send_contact(
         &self,
-        chat_id: Recipient,
         phone_number: String,
         first_name: String,
     ) -> ErasedRequest<'a, SendContact, Self::Err>;
@@ -1117,11 +1136,7 @@ trait ErasableRequester<'a> {
         chat_id: Recipient,
     ) -> ErasedRequest<'a, DeleteAllMessageReactions, Self::Err>;
 
-    fn send_sticker(
-        &self,
-        chat_id: Recipient,
-        sticker: InputFile,
-    ) -> ErasedRequest<'a, SendSticker, Self::Err>;
+    fn send_sticker(&self, sticker: InputFile) -> ErasedRequest<'a, SendSticker, Self::Err>;
 
     fn get_sticker_set(&self, name: String) -> ErasedRequest<'a, GetStickerSet, Self::Err>;
 
@@ -1469,6 +1484,70 @@ where
         Requester::get_webhook_info(self).erase()
     }
 
+    fn send_widget(
+        &self,
+        chat_id: Recipient,
+        html: String,
+    ) -> ErasedRequest<'a, SendWidget, Self::Err> {
+        Requester::send_widget(self, chat_id, html).erase()
+    }
+
+    fn send_shared_widget(
+        &self,
+        chat_id: Recipient,
+        widget_id: WidgetId,
+    ) -> ErasedRequest<'a, SendSharedWidget, Self::Err> {
+        Requester::send_shared_widget(self, chat_id, widget_id).erase()
+    }
+
+    fn get_chat_share_theme_backdrops(
+        &self,
+    ) -> ErasedRequest<'a, GetChatShareThemeBackdrops, Self::Err> {
+        Requester::get_chat_share_theme_backdrops(self).erase()
+    }
+
+    fn answer_widget_query(
+        &self,
+        widget_query_id: WidgetQueryId,
+    ) -> ErasedRequest<'a, AnswerWidgetQuery, Self::Err> {
+        Requester::answer_widget_query(self, widget_query_id).erase()
+    }
+
+    fn get_unique_gift(&self, name: String) -> ErasedRequest<'a, GetUniqueGift, Self::Err> {
+        Requester::get_unique_gift(self, name).erase()
+    }
+
+    fn delete_business_account_gift(
+        &self,
+        business_connection_id: BusinessConnectionId,
+        owned_gift_id: OwnedGiftId,
+    ) -> ErasedRequest<'a, DeleteBusinessAccountGift, Self::Err> {
+        Requester::delete_business_account_gift(self, business_connection_id, owned_gift_id).erase()
+    }
+
+    fn edit_message_widget_data(
+        &self,
+        chat_id: Recipient,
+        message_id: MessageId,
+    ) -> ErasedRequest<'a, EditMessageWidgetData, Self::Err> {
+        Requester::edit_message_widget_data(self, chat_id, message_id).erase()
+    }
+
+    fn edit_message_widget_data_inline(
+        &self,
+        inline_message_id: String,
+    ) -> ErasedRequest<'a, EditMessageWidgetDataInline, Self::Err> {
+        Requester::edit_message_widget_data_inline(self, inline_message_id).erase()
+    }
+
+    fn edit_shared_widget_data(
+        &self,
+        widget_id: WidgetId,
+        public_data: String,
+    ) -> ErasedRequest<'a, EditSharedWidgetData, Self::Err> {
+        Requester::edit_shared_widget_data(self, widget_id, public_data).erase()
+    }
+
     fn get_me(&self) -> ErasedRequest<'a, GetMe, Self::Err> {
         Requester::get_me(self).erase()
     }
@@ -1481,12 +1560,8 @@ where
         Requester::close(self).erase()
     }
 
-    fn send_message(
-        &self,
-        chat_id: Recipient,
-        text: String,
-    ) -> ErasedRequest<'a, SendMessage, Self::Err> {
-        Requester::send_message(self, chat_id, text).erase()
+    fn send_message(&self, text: String) -> ErasedRequest<'a, SendMessage, Self::Err> {
+        Requester::send_message(self, text).erase()
     }
 
     fn send_message_draft(
@@ -1499,10 +1574,9 @@ where
 
     fn send_rich_message(
         &self,
-        chat_id: Recipient,
         rich_message: InputRichMessage,
     ) -> ErasedRequest<'a, SendRichMessage, Self::Err> {
-        Requester::send_rich_message(self, chat_id, rich_message).erase()
+        Requester::send_rich_message(self, rich_message).erase()
     }
 
     fn send_rich_message_draft(
@@ -1550,69 +1624,43 @@ where
         Requester::copy_messages(self, chat_id, from_chat_id, message_ids).erase()
     }
 
-    fn send_photo(
-        &self,
-        chat_id: Recipient,
-        photo: InputFile,
-    ) -> ErasedRequest<'a, SendPhoto, Self::Err> {
-        Requester::send_photo(self, chat_id, photo).erase()
+    fn send_photo(&self, photo: InputFile) -> ErasedRequest<'a, SendPhoto, Self::Err> {
+        Requester::send_photo(self, photo).erase()
     }
 
     fn send_live_photo(
         &self,
-        chat_id: Recipient,
         live_photo: InputFile,
         photo: InputFile,
     ) -> ErasedRequest<'a, SendLivePhoto, Self::Err> {
-        Requester::send_live_photo(self, chat_id, live_photo, photo).erase()
+        Requester::send_live_photo(self, live_photo, photo).erase()
     }
 
-    fn send_audio(
-        &self,
-        chat_id: Recipient,
-        audio: InputFile,
-    ) -> ErasedRequest<'a, SendAudio, Self::Err> {
-        Requester::send_audio(self, chat_id, audio).erase()
+    fn send_audio(&self, audio: InputFile) -> ErasedRequest<'a, SendAudio, Self::Err> {
+        Requester::send_audio(self, audio).erase()
     }
 
-    fn send_document(
-        &self,
-        chat_id: Recipient,
-        document: InputFile,
-    ) -> ErasedRequest<'a, SendDocument, Self::Err> {
-        Requester::send_document(self, chat_id, document).erase()
+    fn send_document(&self, document: InputFile) -> ErasedRequest<'a, SendDocument, Self::Err> {
+        Requester::send_document(self, document).erase()
     }
 
-    fn send_video(
-        &self,
-        chat_id: Recipient,
-        video: InputFile,
-    ) -> ErasedRequest<'a, SendVideo, Self::Err> {
-        Requester::send_video(self, chat_id, video).erase()
+    fn send_video(&self, video: InputFile) -> ErasedRequest<'a, SendVideo, Self::Err> {
+        Requester::send_video(self, video).erase()
     }
 
-    fn send_animation(
-        &self,
-        chat_id: Recipient,
-        animation: InputFile,
-    ) -> ErasedRequest<'a, SendAnimation, Self::Err> {
-        Requester::send_animation(self, chat_id, animation).erase()
+    fn send_animation(&self, animation: InputFile) -> ErasedRequest<'a, SendAnimation, Self::Err> {
+        Requester::send_animation(self, animation).erase()
     }
 
-    fn send_voice(
-        &self,
-        chat_id: Recipient,
-        voice: InputFile,
-    ) -> ErasedRequest<'a, SendVoice, Self::Err> {
-        Requester::send_voice(self, chat_id, voice).erase()
+    fn send_voice(&self, voice: InputFile) -> ErasedRequest<'a, SendVoice, Self::Err> {
+        Requester::send_voice(self, voice).erase()
     }
 
     fn send_video_note(
         &self,
-        chat_id: Recipient,
         video_note: InputFile,
     ) -> ErasedRequest<'a, SendVideoNote, Self::Err> {
-        Requester::send_video_note(self, chat_id, video_note).erase()
+        Requester::send_video_note(self, video_note).erase()
     }
 
     fn send_paid_media(
@@ -1634,11 +1682,10 @@ where
 
     fn send_location(
         &self,
-        chat_id: Recipient,
         latitude: f64,
         longitude: f64,
     ) -> ErasedRequest<'a, SendLocation, Self::Err> {
-        Requester::send_location(self, chat_id, latitude, longitude).erase()
+        Requester::send_location(self, latitude, longitude).erase()
     }
 
     fn edit_message_live_location(
@@ -1696,22 +1743,20 @@ where
 
     fn send_venue(
         &self,
-        chat_id: Recipient,
         latitude: f64,
         longitude: f64,
         title: String,
         address: String,
     ) -> ErasedRequest<'a, SendVenue, Self::Err> {
-        Requester::send_venue(self, chat_id, latitude, longitude, title, address).erase()
+        Requester::send_venue(self, latitude, longitude, title, address).erase()
     }
 
     fn send_contact(
         &self,
-        chat_id: Recipient,
         phone_number: String,
         first_name: String,
     ) -> ErasedRequest<'a, SendContact, Self::Err> {
-        Requester::send_contact(self, chat_id, phone_number, first_name).erase()
+        Requester::send_contact(self, phone_number, first_name).erase()
     }
 
     fn send_poll(
@@ -2490,12 +2535,8 @@ where
         Requester::delete_all_message_reactions(self, chat_id).erase()
     }
 
-    fn send_sticker(
-        &self,
-        chat_id: Recipient,
-        sticker: InputFile,
-    ) -> ErasedRequest<'a, SendSticker, Self::Err> {
-        Requester::send_sticker(self, chat_id, sticker).erase()
+    fn send_sticker(&self, sticker: InputFile) -> ErasedRequest<'a, SendSticker, Self::Err> {
+        Requester::send_sticker(self, sticker).erase()
     }
 
     fn get_sticker_set(&self, name: String) -> ErasedRequest<'a, GetStickerSet, Self::Err> {

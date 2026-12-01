@@ -117,6 +117,15 @@ where
 
     requester_forward! {
         get_me,
+        send_widget,
+        send_shared_widget,
+        get_chat_share_theme_backdrops,
+        answer_widget_query,
+        get_unique_gift,
+        delete_business_account_gift,
+        edit_message_widget_data,
+        edit_message_widget_data_inline,
+        edit_shared_widget_data,
         log_out,
         close,
         get_updates,

@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Added
+
+- Support for TBA 10.4
+  - HTML widgets: `send_widget`, `send_shared_widget`, `answer_widget_query`, `edit_message_widget_data` (including the inline variant), and `edit_shared_widget_data`; widget content, queries, and inline result types
+  - Rich-message quotes in `TextQuote` and `ReplyParameters` and TON address and bank-card entities
+  - TON wallet cards, wallet transfers, `AreaPosition` (the former `StoryAreaPosition` remains an alias), and chat share themes and backdrops
+  - `get_unique_gift`, `delete_business_account_gift`, and the `PaidMessagesWaived` service message
+  - Formatted verification descriptions, plus updated widget restrictions, permissions, managed bot usernames, and private topic link documentation
+  - In the fourteen send methods that accept `EphemeralMessageParameters`, `chat_id` is now an optional setter; `receiver_user_id` is now optional when replying to a callback query [**BC**]
+
 ## 0.14.0 - 2026-10-10
 
 ### Added

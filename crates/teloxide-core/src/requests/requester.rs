@@ -32,7 +32,8 @@ use crate::{errors::AsResponseParameters, payloads::*, requests::Request, types:
 /// let bot = Bot::new("TOKEN");
 ///
 /// // Required parameters are supplied to the `Requester` methods:
-/// bot.send_message(chat_id, "<b>Text</b>")
+/// bot.send_message("<b>Text</b>")
+///     .chat_id(chat_id)
 ///     // Optional parameters can be supplied by calling setters
 ///     .parse_mode(ParseMode::Html)
 ///     // To send request to telegram you need to `.await` the request
@@ -65,10 +66,10 @@ use crate::{errors::AsResponseParameters, payloads::*, requests::Request, types:
 ///     .parse_mode(ParseMode::Html);
 ///
 /// // This will use `ParseMode::Html`
-/// bot.send_message(chat_id, "<b>Text</b>").await?;
+/// bot.send_message("<b>Text</b>").chat_id(chat_id).await?;
 ///
 /// // This will use `ParseMode::MarkdownV2`
-/// bot.send_message(chat_id, "**Text**").parse_mode(ParseMode::MarkdownV2).await?;
+/// bot.send_message("**Text**").chat_id(chat_id).parse_mode(ParseMode::MarkdownV2).await?;
 /// # Ok::<_, teloxide_core::RequestError>(())
 /// # };
 /// ```
@@ -125,7 +126,7 @@ use crate::{errors::AsResponseParameters, payloads::*, requests::Request, types:
 /// where
 ///     R: Requester,
 /// {
-///     bot.send_message(chat, "hi").await.expect("error")
+///     bot.send_message("hi").chat_id(chat).await.expect("error")
 /// }
 ///
 /// // `send_hi` can be called with `Bot`, `DefaultParseMode<Bot>` and so on, and so forth
@@ -185,9 +186,8 @@ pub trait Requester {
     type SendMessage: Request<Payload = SendMessage, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendMessage`].
-    fn send_message<C, T>(&self, chat_id: C, text: T) -> Self::SendMessage
+    fn send_message<T>(&self, text: T) -> Self::SendMessage
     where
-        C: Into<Recipient>,
         T: Into<String>;
 
     type SendMessageDraft: Request<Payload = SendMessageDraft, Err = Self::Err>;
@@ -200,13 +200,7 @@ pub trait Requester {
     type SendRichMessage: Request<Payload = SendRichMessage, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendRichMessage`].
-    fn send_rich_message<C>(
-        &self,
-        chat_id: C,
-        rich_message: InputRichMessage,
-    ) -> Self::SendRichMessage
-    where
-        C: Into<Recipient>;
+    fn send_rich_message(&self, rich_message: InputRichMessage) -> Self::SendRichMessage;
 
     type SendRichMessageDraft: Request<Payload = SendRichMessageDraft, Err = Self::Err>;
 
@@ -277,61 +271,55 @@ pub trait Requester {
     type SendPhoto: Request<Payload = SendPhoto, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendPhoto`].
-    fn send_photo<C>(&self, chat_id: C, photo: InputFile) -> Self::SendPhoto
-    where
-        C: Into<Recipient>;
+    fn send_photo(&self, photo: InputFile) -> Self::SendPhoto;
 
     type SendLivePhoto: Request<Payload = SendLivePhoto, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendLivePhoto`].
-    fn send_live_photo<C>(
-        &self,
-        chat_id: C,
-        live_photo: InputFile,
-        photo: InputFile,
-    ) -> Self::SendLivePhoto
-    where
-        C: Into<Recipient>;
+    fn send_live_photo(&self, live_photo: InputFile, photo: InputFile) -> Self::SendLivePhoto;
 
     type SendAudio: Request<Payload = SendAudio, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendAudio`].
-    fn send_audio<C>(&self, chat_id: C, audio: InputFile) -> Self::SendAudio
-    where
-        C: Into<Recipient>;
+    fn send_audio(&self, audio: InputFile) -> Self::SendAudio;
 
     type SendDocument: Request<Payload = SendDocument, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendDocument`].
-    fn send_document<C>(&self, chat_id: C, document: InputFile) -> Self::SendDocument
-    where
-        C: Into<Recipient>;
+    fn send_document(&self, document: InputFile) -> Self::SendDocument;
 
     type SendVideo: Request<Payload = SendVideo, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendVideo`].
-    fn send_video<C>(&self, chat_id: C, video: InputFile) -> Self::SendVideo
-    where
-        C: Into<Recipient>;
+    fn send_video(&self, video: InputFile) -> Self::SendVideo;
 
     type SendAnimation: Request<Payload = SendAnimation, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendAnimation`].
-    fn send_animation<C>(&self, chat_id: C, animation: InputFile) -> Self::SendAnimation
-    where
-        C: Into<Recipient>;
+    fn send_animation(&self, animation: InputFile) -> Self::SendAnimation;
 
     type SendVoice: Request<Payload = SendVoice, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendVoice`].
-    fn send_voice<C>(&self, chat_id: C, voice: InputFile) -> Self::SendVoice
-    where
-        C: Into<Recipient>;
+    fn send_voice(&self, voice: InputFile) -> Self::SendVoice;
 
     type SendVideoNote: Request<Payload = SendVideoNote, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendVideoNote`].
-    fn send_video_note<C>(&self, chat_id: C, video_note: InputFile) -> Self::SendVideoNote
+    fn send_video_note(&self, video_note: InputFile) -> Self::SendVideoNote;
+
+    type SendWidget: Request<Payload = SendWidget, Err = Self::Err>;
+
+    /// For Telegram documentation see [`SendWidget`].
+    fn send_widget<C, H>(&self, chat_id: C, html: H) -> Self::SendWidget
+    where
+        C: Into<Recipient>,
+        H: Into<String>;
+
+    type SendSharedWidget: Request<Payload = SendSharedWidget, Err = Self::Err>;
+
+    /// For Telegram documentation see [`SendSharedWidget`].
+    fn send_shared_widget<C>(&self, chat_id: C, widget_id: WidgetId) -> Self::SendSharedWidget
     where
         C: Into<Recipient>;
 
@@ -354,9 +342,7 @@ pub trait Requester {
     type SendLocation: Request<Payload = SendLocation, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendLocation`].
-    fn send_location<C>(&self, chat_id: C, latitude: f64, longitude: f64) -> Self::SendLocation
-    where
-        C: Into<Recipient>;
+    fn send_location(&self, latitude: f64, longitude: f64) -> Self::SendLocation;
 
     type EditMessageLiveLocation: Request<Payload = EditMessageLiveLocation, Err = Self::Err>;
 
@@ -426,30 +412,22 @@ pub trait Requester {
     type SendVenue: Request<Payload = SendVenue, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendVenue`].
-    fn send_venue<C, T, A>(
+    fn send_venue<T, A>(
         &self,
-        chat_id: C,
         latitude: f64,
         longitude: f64,
         title: T,
         address: A,
     ) -> Self::SendVenue
     where
-        C: Into<Recipient>,
         T: Into<String>,
         A: Into<String>;
 
     type SendContact: Request<Payload = SendContact, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendContact`].
-    fn send_contact<C, P, F>(
-        &self,
-        chat_id: C,
-        phone_number: P,
-        first_name: F,
-    ) -> Self::SendContact
+    fn send_contact<P, F>(&self, phone_number: P, first_name: F) -> Self::SendContact
     where
-        C: Into<Recipient>,
         P: Into<String>,
         F: Into<String>;
 
@@ -993,6 +971,16 @@ pub trait Requester {
     where
         C: Into<Recipient>;
 
+    type GetChatShareThemeBackdrops: Request<Payload = GetChatShareThemeBackdrops, Err = Self::Err>;
+
+    /// For Telegram documentation see [`GetChatShareThemeBackdrops`].
+    fn get_chat_share_theme_backdrops(&self) -> Self::GetChatShareThemeBackdrops;
+
+    type AnswerWidgetQuery: Request<Payload = AnswerWidgetQuery, Err = Self::Err>;
+
+    /// For Telegram documentation see [`AnswerWidgetQuery`].
+    fn answer_widget_query(&self, widget_query_id: WidgetQueryId) -> Self::AnswerWidgetQuery;
+
     type AnswerCallbackQuery: Request<Payload = AnswerCallbackQuery, Err = Self::Err>;
 
     /// For Telegram documentation see [`AnswerCallbackQuery`].
@@ -1199,6 +1187,41 @@ pub trait Requester {
     where
         I: Into<String>;
 
+    type EditMessageWidgetData: Request<Payload = EditMessageWidgetData, Err = Self::Err>;
+
+    /// For Telegram documentation see [`EditMessageWidgetData`].
+    fn edit_message_widget_data<C>(
+        &self,
+        chat_id: C,
+        message_id: MessageId,
+    ) -> Self::EditMessageWidgetData
+    where
+        C: Into<Recipient>;
+
+    type EditMessageWidgetDataInline: Request<
+        Payload = EditMessageWidgetDataInline,
+        Err = Self::Err,
+    >;
+
+    /// For Telegram documentation see [`EditMessageWidgetDataInline`].
+    fn edit_message_widget_data_inline<I>(
+        &self,
+        inline_message_id: I,
+    ) -> Self::EditMessageWidgetDataInline
+    where
+        I: Into<String>;
+
+    type EditSharedWidgetData: Request<Payload = EditSharedWidgetData, Err = Self::Err>;
+
+    /// For Telegram documentation see [`EditSharedWidgetData`].
+    fn edit_shared_widget_data<P>(
+        &self,
+        widget_id: WidgetId,
+        public_data: P,
+    ) -> Self::EditSharedWidgetData
+    where
+        P: Into<String>;
+
     type EditMessageReplyMarkup: Request<Payload = EditMessageReplyMarkup, Err = Self::Err>;
 
     /// For Telegram documentation see [`EditMessageReplyMarkup`].
@@ -1355,9 +1378,7 @@ pub trait Requester {
     type SendSticker: Request<Payload = SendSticker, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendSticker`].
-    fn send_sticker<C>(&self, chat_id: C, sticker: InputFile) -> Self::SendSticker
-    where
-        C: Into<Recipient>;
+    fn send_sticker(&self, sticker: InputFile) -> Self::SendSticker;
 
     type GetStickerSet: Request<Payload = GetStickerSet, Err = Self::Err>;
 
@@ -1689,6 +1710,22 @@ pub trait Requester {
     where
         C: Into<Recipient>;
 
+    type GetUniqueGift: Request<Payload = GetUniqueGift, Err = Self::Err>;
+
+    /// For Telegram documentation see [`GetUniqueGift`].
+    fn get_unique_gift<N>(&self, name: N) -> Self::GetUniqueGift
+    where
+        N: Into<String>;
+
+    type DeleteBusinessAccountGift: Request<Payload = DeleteBusinessAccountGift, Err = Self::Err>;
+
+    /// For Telegram documentation see [`DeleteBusinessAccountGift`].
+    fn delete_business_account_gift(
+        &self,
+        business_connection_id: BusinessConnectionId,
+        owned_gift_id: OwnedGiftId,
+    ) -> Self::DeleteBusinessAccountGift;
+
     type ConvertGiftToStars: Request<Payload = ConvertGiftToStars, Err = Self::Err>;
 
     /// For Telegram documentation see [`ConvertGiftToStars`].
@@ -1913,6 +1950,15 @@ macro_rules! forward_all {
     ($body:ident, $ty:ident) => {
         requester_forward! {
             get_me,
+            send_widget,
+            send_shared_widget,
+            get_chat_share_theme_backdrops,
+            answer_widget_query,
+            get_unique_gift,
+            delete_business_account_gift,
+            edit_message_widget_data,
+            edit_message_widget_data_inline,
+            edit_shared_widget_data,
             log_out,
             close,
             get_updates,

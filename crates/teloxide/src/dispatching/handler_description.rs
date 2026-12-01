@@ -88,6 +88,8 @@ impl EventKind for Kind {
             RemovedChatBoost,
             ManagedBot,
             StoppedMessageGeneration,
+            WidgetQuery,
+            SharedWidgetQuery,
         ]
         .into_iter()
         .map(Kind)
@@ -198,6 +200,8 @@ mod tests {
             RemovedChatBoost,
             ManagedBot,
             StoppedMessageGeneration,
+            WidgetQuery,
+            SharedWidgetQuery,
         ];
 
         for update in allowed_updates_reference {
@@ -225,6 +229,8 @@ mod tests {
                 | RemovedChatBoost
                 | ManagedBot
                 | StoppedMessageGeneration
+                | WidgetQuery
+                | SharedWidgetQuery
                 | BusinessMessage
                 | BusinessConnection
                 | EditedBusinessMessage

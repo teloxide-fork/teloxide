@@ -31,6 +31,8 @@ pub enum AllowedUpdate {
     RemovedChatBoost,
     ManagedBot,
     StoppedMessageGeneration,
+    WidgetQuery,
+    SharedWidgetQuery,
 }
 
 #[cfg(test)]

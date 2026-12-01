@@ -256,6 +256,10 @@ pub enum MessageEntityKind {
     Url,
     Email,
     PhoneNumber,
+    /// A bank card number.
+    BankCardNumber,
+    /// An address in the TON blockchain.
+    TonAddress,
     Bold,
     Blockquote,
     ExpandableBlockquote,
@@ -264,11 +268,22 @@ pub enum MessageEntityKind {
     Strikethrough,
     Spoiler,
     Code,
-    Pre { language: Option<String> },
-    TextLink { url: reqwest::Url },
-    TextMention { user: User },
-    CustomEmoji { custom_emoji_id: CustomEmojiId },
-    DateTime { unix_time: Option<i64>, date_time_format: Option<String> },
+    Pre {
+        language: Option<String>,
+    },
+    TextLink {
+        url: reqwest::Url,
+    },
+    TextMention {
+        user: User,
+    },
+    CustomEmoji {
+        custom_emoji_id: CustomEmojiId,
+    },
+    DateTime {
+        unix_time: Option<i64>,
+        date_time_format: Option<String>,
+    },
 }
 
 #[cfg(test)]

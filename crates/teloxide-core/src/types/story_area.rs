@@ -8,36 +8,39 @@ use crate::types::{Argb, CountryCode, ReactionType};
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct StoryArea {
     /// Position of the area
-    pub position: StoryAreaPosition,
+    pub position: AreaPosition,
 
     /// Type of the area
     pub r#type: StoryAreaType,
 }
 
-/// Describes the position of a clickable area within a story.
+/// Position of a rectangular area on story media or a TON wallet card.
 #[derive(Clone, Debug, PartialEq)]
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
-pub struct StoryAreaPosition {
-    /// The abscissa of the area's center, as a percentage of the media width
+pub struct AreaPosition {
+    /// Horizontal center, as a percentage of the media or card width.
     pub x_percentage: f64,
 
-    /// The ordinate of the area's center, as a percentage of the media height
+    /// Vertical center, as a percentage of the media or card height.
     pub y_percentage: f64,
 
-    /// The width of the area's rectangle, as a percentage of the media width
+    /// Width of the rectangle, as a percentage of the media or card width.
     pub width_percentage: f64,
 
-    /// The height of the area's rectangle, as a percentage of the media height
+    /// Height of the rectangle, as a percentage of the media or card height.
     pub height_percentage: f64,
 
     /// The clockwise rotation angle of the rectangle, in degrees; 0-360
     pub rotation_angle: f64,
 
     /// The radius of the rectangle corner rounding, as a percentage of the
-    /// media width
+    /// media or card width.
     pub corner_radius_percentage: f64,
 }
+
+/// Former name of [`AreaPosition`].
+pub type StoryAreaPosition = AreaPosition;
 
 /// Describes the physical address of a location.
 #[serde_with::skip_serializing_none]

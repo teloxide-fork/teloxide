@@ -37,6 +37,10 @@ use serde::{Deserialize, Serialize};
 /// topic is in the same thread too (i.e. they (indirectly) reply to the start
 /// of the topic).
 ///
+/// Private topics with a bot can be opened with
+/// `https://t.me/<bot_username>/<message_thread_id>`, but only by the user
+/// whose private chat contains the topic.
+///
 /// [`thread_id`]: crate::types::Message::thread_id
 #[derive(Clone, Copy, Debug, derive_more::Display, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]

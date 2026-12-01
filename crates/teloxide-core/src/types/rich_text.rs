@@ -42,6 +42,7 @@ pub enum RichTextKind {
     EmailAddress(RichTextEmailAddress),
     PhoneNumber(RichTextPhoneNumber),
     BankCardNumber(RichTextBankCardNumber),
+    TonAddress(RichTextTonAddress),
     Mention(RichTextMention),
     Hashtag(RichTextHashtag),
     Cashtag(RichTextCashtag),
@@ -325,6 +326,16 @@ pub struct RichTextBankCardNumber {
 
     /// The bank card number.
     pub bank_card_number: String,
+}
+
+/// An address in the TON blockchain.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct RichTextTonAddress {
+    /// Text of the address.
+    pub text: Box<RichText>,
+    /// The address itself.
+    pub address: String,
 }
 
 /// A mention by a username.
