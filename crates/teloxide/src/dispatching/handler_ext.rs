@@ -311,4 +311,26 @@ mod tests {
         let result = h.dispatch(deps![update, me.clone()]).await;
         assert!(result.is_continue());
     }
+
+    #[tokio::test]
+    async fn command_filters_without_primary_username() {
+        let command = dptree::entry()
+            .branch(Update::filter_message().filter_command::<Cmd>().endpoint(|| async {}));
+        let mention = dptree::entry()
+            .branch(Update::filter_message().filter_mention_command::<Cmd>().endpoint(|| async {}));
+        let mut me = make_me();
+        me.username = None;
+        for (text, is_command, is_mention) in [
+            ("/test", true, false),
+            ("/test@OtherActiveBot", true, true),
+            ("/test@UnknownBot", false, false),
+        ] {
+            let update = make_update(text.to_owned());
+            assert_eq!(
+                command.dispatch(deps![update.clone(), me.clone()]).await.is_break(),
+                is_command
+            );
+            assert_eq!(mention.dispatch(deps![update, me.clone()]).await.is_break(), is_mention);
+        }
+    }
 }

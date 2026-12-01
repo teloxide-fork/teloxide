@@ -1,8 +1,16 @@
 use crate::types::{
-    CallbackQuery, Chat, ChatId, ChatJoinRequest, ChatMemberUpdated, Message, Update,
+    CallbackQuery, Chat, ChatId, ChatJoinRequest, ChatMemberUpdated, MaybeInaccessibleMessage,
+    Message, MessageGenerationStopped, SharedWidgetQuery, Update, UpdateKind, WidgetQuery,
 };
 
 /// Something that may have a chat ID.
+///
+/// Guest queries (`UpdateKind::GuestMessage` and messages with
+/// `guest_query_id`) return `None` to avoid colliding with chat-keyed
+/// dialogues. Note that business messages (`UpdateKind::BusinessMessage` /
+/// `UpdateKind::EditedBusinessMessage` and messages carrying
+/// `business_connection_id`) currently still return `Some(chat.id)` for
+/// backwards compatibility; dedicated business-connection scoping is deferred.
 pub trait GetChatId {
     #[must_use]
     fn chat_id(&self) -> Option<ChatId>;
@@ -10,19 +18,38 @@ pub trait GetChatId {
 
 impl GetChatId for Message {
     fn chat_id(&self) -> Option<ChatId> {
+        if self.guest_query_id.is_some() {
+            return None;
+        }
         Some(self.chat.id)
     }
 }
 
 impl GetChatId for CallbackQuery {
     fn chat_id(&self) -> Option<ChatId> {
-        self.message.as_ref().map(|mes| mes.chat().id)
+        self.message.as_ref().and_then(|mes| match mes {
+            MaybeInaccessibleMessage::Regular(message) => message.chat_id(),
+            MaybeInaccessibleMessage::Inaccessible(message) => Some(message.chat.id),
+        })
     }
 }
 
 impl GetChatId for Update {
     fn chat_id(&self) -> Option<ChatId> {
-        self.chat().map(|chat| chat.id)
+        match &self.kind {
+            UpdateKind::GuestMessage(_) => None,
+            UpdateKind::CallbackQuery(q) => q.chat_id(),
+            UpdateKind::WidgetQuery(q) => q.chat_id(),
+            UpdateKind::SharedWidgetQuery(q) => q.chat_id(),
+            UpdateKind::StoppedMessageGeneration(m) => m.chat_id(),
+            UpdateKind::Message(m)
+            | UpdateKind::EditedMessage(m)
+            | UpdateKind::ChannelPost(m)
+            | UpdateKind::EditedChannelPost(m)
+            | UpdateKind::BusinessMessage(m)
+            | UpdateKind::EditedBusinessMessage(m) => m.chat_id(),
+            _ => self.chat().map(|chat| chat.id),
+        }
     }
 }
 
@@ -41,5 +68,202 @@ impl GetChatId for ChatMemberUpdated {
 impl GetChatId for ChatJoinRequest {
     fn chat_id(&self) -> Option<ChatId> {
         Some(self.chat.id)
+    }
+}
+
+impl GetChatId for MessageGenerationStopped {
+    fn chat_id(&self) -> Option<ChatId> {
+        Some(self.chat.id)
+    }
+}
+
+impl GetChatId for WidgetQuery {
+    fn chat_id(&self) -> Option<ChatId> {
+        self.chat.as_ref().map(|c| c.id)
+    }
+}
+
+impl GetChatId for SharedWidgetQuery {
+    fn chat_id(&self) -> Option<ChatId> {
+        // Telegram does not include a chat ID in queries from forwarded widgets.
+        None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn guest_messages_are_excluded_from_dialogue_chat_id() {
+        let regular_update: Update = serde_json::from_str(
+            r#"{
+                "update_id": 1,
+                "message": {
+                    "message_id": 10,
+                    "chat": { "id": -100500, "title": "Real Chat", "type": "supergroup" },
+                    "date": 1778200000,
+                    "text": "hello"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(regular_update.chat_id(), Some(ChatId(-100500)));
+
+        let guest_update: Update = serde_json::from_str(
+            r#"{
+                "update_id": 2,
+                "guest_message": {
+                    "message_id": 11,
+                    "from": { "id": 2001, "is_bot": false, "first_name": "Guest" },
+                    "chat": { "id": -100500, "title": "Guest Room", "type": "supergroup" },
+                    "date": 1778200001,
+                    "guest_query_id": "gq-1",
+                    "text": "@bot hi"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(guest_update.chat_id(), None);
+        if let UpdateKind::GuestMessage(msg) = &guest_update.kind {
+            assert_eq!(msg.chat_id(), None);
+        } else {
+            panic!("expected GuestMessage");
+        }
+
+        let regular_cb: Update = serde_json::from_str(
+            r#"{
+                "update_id": 3,
+                "callback_query": {
+                    "id": "cb-regular",
+                    "from": { "id": 2001, "is_bot": false, "first_name": "User" },
+                    "chat_instance": "ci-1",
+                    "message": {
+                        "message_id": 12,
+                        "chat": { "id": -100500, "title": "Real Chat", "type": "supergroup" },
+                        "date": 1778200002,
+                        "text": "regular"
+                    },
+                    "data": "ok"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(regular_cb.chat_id(), Some(ChatId(-100500)));
+
+        let guest_cb: Update = serde_json::from_str(
+            r#"{
+                "update_id": 4,
+                "callback_query": {
+                    "id": "cb-guest",
+                    "from": { "id": 2001, "is_bot": false, "first_name": "Guest" },
+                    "chat_instance": "ci-2",
+                    "message": {
+                        "message_id": 13,
+                        "chat": { "id": -100500, "title": "Guest Room", "type": "supergroup" },
+                        "date": 1778200003,
+                        "guest_query_id": "gq-1",
+                        "text": "guest menu"
+                    },
+                    "data": "ok"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(guest_cb.chat_id(), None);
+        if let UpdateKind::CallbackQuery(cb) = &guest_cb.kind {
+            assert_eq!(cb.chat_id(), None);
+        } else {
+            panic!("expected CallbackQuery");
+        }
+
+        let in_chat_wq: Update = serde_json::from_str(
+            r#"{
+                "update_id": 200,
+                "widget_query": {
+                    "id": "wq-chat",
+                    "from": { "id": 9, "is_bot": false, "first_name": "Ada" },
+                    "chat": { "id": -10077, "title": "Room", "type": "supergroup" },
+                    "message_id": 12,
+                    "chat_instance": "ci-1",
+                    "type": { "type": "data" },
+                    "data": "x"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(in_chat_wq.chat_id(), Some(ChatId(-10077)));
+
+        let inline_wq: Update = serde_json::from_str(
+            r#"{
+                "update_id": 201,
+                "widget_query": {
+                    "id": "wq-inline",
+                    "from": { "id": 9, "is_bot": false, "first_name": "Ada" },
+                    "inline_message_id": "inl-1",
+                    "chat_instance": "ci-2",
+                    "chat_type": "private",
+                    "type": { "type": "data" },
+                    "data": "x"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(inline_wq.chat_id(), None);
+
+        let shared_wq: Update = serde_json::from_str(
+            r#"{
+                "update_id": 202,
+                "shared_widget_query": {
+                    "id": "wq-shared",
+                    "from": { "id": 9, "is_bot": false, "first_name": "Ada" },
+                    "type": { "type": "data" },
+                    "data": "x",
+                    "widget_id": "w-9"
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(shared_wq.chat_id(), None);
+    }
+
+    #[test]
+    fn bot_api_queries_and_business_messages_use_only_known_chats() {
+        use serde_json::{from_value, json};
+
+        let chat = json!({"id": -100500, "type": "supergroup"});
+        let user = json!({"id": 42, "is_bot": false, "first_name": "User"});
+        let stopped = json!({"chat": chat, "draft_id": 7});
+        let mut widget = json!({"id": "q", "from": user, "chat": chat, "message_id": 42,
+            "chat_instance": "instance", "type": {"type": "data"}, "data": "data"});
+        let query: WidgetQuery = from_value(widget.clone()).unwrap();
+        assert_eq!(query.chat_id(), Some(ChatId(-100500)));
+        let update: Update = from_value(json!({"update_id": 1, "widget_query": widget})).unwrap();
+        assert_eq!(update.chat_id(), Some(ChatId(-100500)));
+        widget.as_object_mut().unwrap().remove("chat");
+        widget.as_object_mut().unwrap().remove("message_id");
+        widget["inline_message_id"] = json!("inline");
+        let query: WidgetQuery = from_value(widget).unwrap();
+        assert_eq!(query.chat_id(), None);
+        let shared: SharedWidgetQuery = from_value(json!({"id":"q", "from":user,
+            "type":{"type":"data"}, "data":"data", "widget_id":"widget"}))
+        .unwrap();
+        assert_eq!(shared.chat_id(), None);
+        let stopped: MessageGenerationStopped = from_value(stopped).unwrap();
+        assert_eq!(stopped.chat_id(), Some(ChatId(-100500)));
+        let cb: CallbackQuery = from_value(json!({"id":"q", "from":user,
+            "chat_instance":"instance", "inline_message_id":"inline", "data":"data"}))
+        .unwrap();
+        assert_eq!(cb.chat_id(), None);
+        let cb: CallbackQuery = from_value(json!({"id":"q", "from":user,
+            "chat_instance":"instance", "message":{"message_id":1,"date":0,"chat":chat},
+            "data":"data"}))
+        .unwrap();
+        assert_eq!(cb.chat_id(), Some(ChatId(-100500)));
+        let update: Update = from_value(json!({"update_id":1,"business_message":{
+            "message_id":1,"date":1,"chat":chat,"business_connection_id":"business","text":"hi"
+        }}))
+        .unwrap();
+        assert_eq!(update.chat_id(), Some(ChatId(-100500)));
     }
 }
