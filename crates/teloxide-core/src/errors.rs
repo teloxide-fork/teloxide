@@ -80,12 +80,7 @@ impl InvalidJson {
 
 impl fmt::Display for InvalidJson {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "An error while parsing JSON at line {} column {}",
-            self.line,
-            self.column
-        )
+        write!(f, "An error while parsing JSON at line {} column {}", self.line, self.column)
     }
 }
 

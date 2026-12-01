@@ -379,13 +379,27 @@ mod tests {
         let now = Instant::now();
         for interval in [None, Some(Duration::ZERO), Some(SECOND)] {
             let mut global = now;
-            let mut cache = HashMap::from([(CHAT, SlowMode {
-                interval: Duration::from_secs(900), next_allowed: now, expires: now + SLOW_MODE_TTL,
-            })]);
+            let mut cache = HashMap::from([(
+                CHAT,
+                SlowMode {
+                    interval: Duration::from_secs(900),
+                    next_allowed: now,
+                    expires: now + SLOW_MODE_TTL,
+                },
+            )]);
             let after = Duration::from_secs(2);
-            apply_retry_after(FreezeUntil { until: now + after, after, chat: CHAT }, interval, now, &mut cache, &mut global);
+            apply_retry_after(
+                FreezeUntil { until: now + after, after, chat: CHAT },
+                interval,
+                now,
+                &mut cache,
+                &mut global,
+            );
             assert_eq!(global, now + after);
-            assert_eq!(cache.get(&CHAT).map(|mode| mode.interval), interval.filter(|delay| !delay.is_zero()));
+            assert_eq!(
+                cache.get(&CHAT).map(|mode| mode.interval),
+                interval.filter(|delay| !delay.is_zero())
+            );
         }
     }
 
