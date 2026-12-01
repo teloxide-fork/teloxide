@@ -1,6 +1,10 @@
 {
     "build": {
-        "dockerfile": "Containerfile"
+        "dockerfile": "Containerfile",
+        "args": {
+            "RUST_NIGHTLY": "nightly-2026-08-15",
+            "RUST_MSRV": "1.94.0"
+        }
     },
     "customizations": {
         "vscode": {
