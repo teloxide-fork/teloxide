@@ -165,62 +165,62 @@ define_message_ext! {
 }
 
 macro_rules! define_update_ext {
-    ($( ($func:ident, $kind:path, $Allowed:ident) ,)*) => {
+    ($( ($func:ident, $kind:ident) ,)*) => {
         define_ext! {
             UpdateFilterExt, Update =>
             $((
                 $func,
                 |update: Update| match update.kind {
-                    $kind(x) => Some(x),
+                    UpdateKind::$kind(x) => Some(x),
                     _ => None,
                 },
-                concat!("Filters out [`", stringify!($kind), "`] objects."),
-                $Allowed
+                concat!("Filters out [`UpdateKind::", stringify!($kind), "`] objects."),
+                $kind
             ),)*
         }
 
         // This exhaustiveness check ensures the test list below derives from all
         // UpdateKind variants, not just a subset of filters.
         const _: fn(UpdateKind) -> Option<AllowedUpdate> = |kind| match kind {
-            $($kind(_) => Some(AllowedUpdate::$Allowed),)*
+            $(UpdateKind::$kind(_) => Some(AllowedUpdate::$kind),)*
             UpdateKind::Error(_) => None, // deserialization fallback, not a subscribable update
         };
 
         #[cfg(test)]
-        pub(super) const ALLOWED_UPDATE_KINDS: &[AllowedUpdate] = &[$(AllowedUpdate::$Allowed,)*];
+        pub(super) const ALLOWED_UPDATE_KINDS: &[AllowedUpdate] = &[$(AllowedUpdate::$kind,)*];
     }
 }
 
 define_update_ext! {
-    (filter_message, UpdateKind::Message, Message),
-    (filter_guest_message, UpdateKind::GuestMessage, GuestMessage),
-    (filter_edited_message, UpdateKind::EditedMessage, EditedMessage),
-    (filter_channel_post, UpdateKind::ChannelPost, ChannelPost),
-    (filter_edited_channel_post, UpdateKind::EditedChannelPost, EditedChannelPost),
-    (filter_business_connection, UpdateKind::BusinessConnection, BusinessConnection),
-    (filter_business_message, UpdateKind::BusinessMessage, BusinessMessage),
-    (filter_edited_business_message, UpdateKind::EditedBusinessMessage, EditedBusinessMessage),
-    (filter_deleted_business_messages, UpdateKind::DeletedBusinessMessages, DeletedBusinessMessages),
-    (filter_message_reaction_updated, UpdateKind::MessageReaction, MessageReaction),
-    (filter_message_reaction_count_updated, UpdateKind::MessageReactionCount, MessageReactionCount),
-    (filter_inline_query, UpdateKind::InlineQuery, InlineQuery),
-    (filter_chosen_inline_result, UpdateKind::ChosenInlineResult, ChosenInlineResult),
-    (filter_callback_query, UpdateKind::CallbackQuery, CallbackQuery),
-    (filter_shipping_query, UpdateKind::ShippingQuery, ShippingQuery),
-    (filter_pre_checkout_query, UpdateKind::PreCheckoutQuery, PreCheckoutQuery),
-    (filter_purchased_paid_media, UpdateKind::PurchasedPaidMedia, PurchasedPaidMedia),
-    (filter_poll, UpdateKind::Poll, Poll),
-    (filter_poll_answer, UpdateKind::PollAnswer, PollAnswer),
-    (filter_my_chat_member, UpdateKind::MyChatMember, MyChatMember),
-    (filter_chat_member, UpdateKind::ChatMember, ChatMember),
-    (filter_chat_join_request, UpdateKind::ChatJoinRequest, ChatJoinRequest),
-    (filter_chat_boost, UpdateKind::ChatBoost, ChatBoost),
-    (filter_removed_chat_boost, UpdateKind::RemovedChatBoost, RemovedChatBoost),
-    (filter_managed_bot_updated, UpdateKind::ManagedBot, ManagedBot),
-    (filter_stopped_message_generation, UpdateKind::StoppedMessageGeneration, StoppedMessageGeneration),
-    (filter_widget_query, UpdateKind::WidgetQuery, WidgetQuery),
-    (filter_shared_widget_query, UpdateKind::SharedWidgetQuery, SharedWidgetQuery),
-    (filter_subscription, UpdateKind::Subscription, Subscription),
+    (filter_message, Message),
+    (filter_guest_message, GuestMessage),
+    (filter_edited_message, EditedMessage),
+    (filter_channel_post, ChannelPost),
+    (filter_edited_channel_post, EditedChannelPost),
+    (filter_business_connection, BusinessConnection),
+    (filter_business_message, BusinessMessage),
+    (filter_edited_business_message, EditedBusinessMessage),
+    (filter_deleted_business_messages, DeletedBusinessMessages),
+    (filter_message_reaction_updated, MessageReaction),
+    (filter_message_reaction_count_updated, MessageReactionCount),
+    (filter_inline_query, InlineQuery),
+    (filter_chosen_inline_result, ChosenInlineResult),
+    (filter_callback_query, CallbackQuery),
+    (filter_shipping_query, ShippingQuery),
+    (filter_pre_checkout_query, PreCheckoutQuery),
+    (filter_purchased_paid_media, PurchasedPaidMedia),
+    (filter_poll, Poll),
+    (filter_poll_answer, PollAnswer),
+    (filter_my_chat_member, MyChatMember),
+    (filter_chat_member, ChatMember),
+    (filter_chat_join_request, ChatJoinRequest),
+    (filter_chat_boost, ChatBoost),
+    (filter_removed_chat_boost, RemovedChatBoost),
+    (filter_managed_bot_updated, ManagedBot),
+    (filter_stopped_message_generation, StoppedMessageGeneration),
+    (filter_widget_query, WidgetQuery),
+    (filter_shared_widget_query, SharedWidgetQuery),
+    (filter_subscription, Subscription),
 }
 
 #[cfg(test)]
