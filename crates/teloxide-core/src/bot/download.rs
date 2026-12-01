@@ -108,7 +108,7 @@ mod tests {
         bot.download_file(path, &mut via_writer).await.unwrap();
         let via_stream = bot
             .download_file_stream(path)
-            .try_fold(Vec::new(), |mut data, chunk| async {
+            .try_fold(Vec::new(), |mut data, chunk| async move {
                 data.extend_from_slice(&chunk);
                 Ok(data)
             })
