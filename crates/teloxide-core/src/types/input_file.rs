@@ -427,3 +427,19 @@ impl InputFileLike for InputSticker {
         self.sticker.move_into(into)
     }
 }
+
+impl InputFileLike for types::InputStoryContent {
+    fn copy_into(&self, into: &mut dyn FnMut(InputFile)) {
+        match self {
+            types::InputStoryContent::Photo(photo) => photo.photo.copy_into(into),
+            types::InputStoryContent::Video(video) => video.video.copy_into(into),
+        }
+    }
+
+    fn move_into(&mut self, into: &mut dyn FnMut(InputFile)) {
+        match self {
+            types::InputStoryContent::Photo(photo) => photo.photo.move_into(into),
+            types::InputStoryContent::Video(video) => video.video.move_into(into),
+        }
+    }
+}

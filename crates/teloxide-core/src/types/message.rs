@@ -499,6 +499,8 @@ pub enum MediaKind {
     Game(MediaGame),
     Venue(MediaVenue),
     Location(MediaLocation),
+    // Live photos may carry a top-level `photo` as a compatibility fallback.
+    LivePhoto(MediaLivePhoto),
     Photo(MediaPhoto),
     Poll(Box<MediaPoll>),
     Checklist(MediaChecklist),
@@ -514,7 +516,6 @@ pub enum MediaKind {
     RichMessage(MediaRichMessage),
     Widget(MediaWidget),
     Text(MediaText),
-    LivePhoto(MediaLivePhoto),
     Video(MediaVideo),
     VideoNote(MediaVideoNote),
     Voice(MediaVoice),
@@ -702,7 +703,7 @@ pub struct MediaPhoto {
 }
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct MediaLivePhoto {
     /// Message is a live photo, information about the file.
@@ -726,6 +727,41 @@ pub struct MediaLivePhoto {
 
     /// The unique identifier of a media message group this message belongs to.
     pub media_group_id: Option<MediaGroupId>,
+}
+
+#[derive(Deserialize)]
+struct MediaLivePhotoRaw {
+    live_photo: LivePhoto,
+    caption: Option<String>,
+    #[serde(default)]
+    caption_entities: Vec<MessageEntity>,
+    #[serde(default)]
+    show_caption_above_media: bool,
+    #[serde(default)]
+    has_media_spoiler: bool,
+    media_group_id: Option<MediaGroupId>,
+    photo: Option<serde_json::Value>,
+}
+
+impl<'de> Deserialize<'de> for MediaLivePhoto {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let mut raw = MediaLivePhotoRaw::deserialize(deserializer)?;
+        if raw.live_photo.photo.is_none() {
+            raw.live_photo.photo =
+                raw.photo.and_then(|photo| Vec::<PhotoSize>::deserialize(photo).ok());
+        }
+        Ok(Self {
+            live_photo: raw.live_photo,
+            caption: raw.caption,
+            caption_entities: raw.caption_entities,
+            show_caption_above_media: raw.show_caption_above_media,
+            has_media_spoiler: raw.has_media_spoiler,
+            media_group_id: raw.media_group_id,
+        })
+    }
 }
 
 #[serde_with::skip_serializing_none]
@@ -2662,6 +2698,20 @@ mod tests {
     use chrono::DateTime;
     use cool_asserts::assert_matches;
     use serde_json::from_str;
+
+    #[test]
+    fn live_photo_wins_over_legacy_photo_and_reads_its_sizes() {
+        let mut json = serde_json::json!({
+            "message_id": 1, "date": 1, "chat": {"id": 1, "type": "private"},
+            "live_photo": {"file_id":"live","file_unique_id":"id","width":1,"height":1,"duration":1},
+            "photo": [{"file_id":"still","file_unique_id":"still-id","width":1,"height":1}]
+        });
+        let message: Message = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(message.live_photo().unwrap().photo.as_ref().unwrap().len(), 1);
+        json["photo"] = serde_json::json!({"unexpected":"legacy shape"});
+        let message: Message = serde_json::from_value(json).unwrap();
+        assert!(message.live_photo().unwrap().photo.is_none());
+    }
 
     #[test]
     fn deserializes_ephemeral_and_community_fields() {

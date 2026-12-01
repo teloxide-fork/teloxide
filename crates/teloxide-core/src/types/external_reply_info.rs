@@ -8,7 +8,7 @@ use crate::types::{
 
 /// This object contains information about a message that is being replied to,
 /// which may come from another chat or forum topic.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct ExternalReplyInfo {
     /// Origin of the message replied to by the given message.
@@ -18,7 +18,7 @@ pub struct ExternalReplyInfo {
     pub chat: Option<Chat>,
     /// Unique message identifier inside the original chat. Available only if
     /// the original chat is a supergroup or a channel.
-    #[serde(with = "crate::types::option_msg_id_as_int")]
+    #[serde(default, with = "crate::types::option_msg_id_as_int")]
     #[cfg_attr(test, schemars(with = "Option<i32>"))]
     pub message_id: Option<MessageId>,
     /// Options used for link preview generation for the original message, if it
@@ -32,6 +32,118 @@ pub struct ExternalReplyInfo {
     /// original message has no media, e.g. it is a plain text message.
     #[serde(flatten)]
     pub kind: Option<ExternalReplyInfoKind>,
+}
+
+#[derive(Deserialize)]
+struct ExternalReplyInfoHeader {
+    origin: MessageOrigin,
+    chat: Option<Chat>,
+    #[serde(default, with = "crate::types::option_msg_id_as_int")]
+    message_id: Option<MessageId>,
+    link_preview_options: Option<LinkPreviewOptions>,
+    #[serde(default)]
+    has_media_spoiler: bool,
+}
+
+fn take_non_null(
+    map: &mut serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Option<serde_json::Value> {
+    map.remove(key).filter(|val| !val.is_null())
+}
+
+fn parse_variant<T, F>(
+    val: serde_json::Value,
+    wrap: F,
+) -> Result<ExternalReplyInfoKind, serde_json::Error>
+where
+    T: serde::de::DeserializeOwned,
+    F: FnOnce(T) -> ExternalReplyInfoKind,
+{
+    T::deserialize(val).map(wrap)
+}
+
+impl<'de> Deserialize<'de> for ExternalReplyInfo {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let mut map = serde_json::Map::<String, serde_json::Value>::deserialize(deserializer)?;
+
+        // Probe and extract only the highest-precedence content key first so a
+        // malformed or changed lower-precedence compatibility field cannot break
+        // decoding of the primary media variant (`Animation` > `Document`,
+        // `Venue` > `Location`, `LivePhoto` > `Photo`).
+        let kind = if let Some(v) = take_non_null(&mut map, "animation") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Animation))
+        } else if let Some(v) = take_non_null(&mut map, "audio") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Audio))
+        } else if let Some(v) = take_non_null(&mut map, "contact") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Contact))
+        } else if let Some(v) = take_non_null(&mut map, "dice") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Dice))
+        } else if let Some(v) = take_non_null(&mut map, "paid_media") {
+            Some(parse_variant(v, ExternalReplyInfoKind::PaidMedia))
+        } else if let Some(v) = take_non_null(&mut map, "game") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Game))
+        } else if let Some(v) = take_non_null(&mut map, "venue") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Venue))
+        } else if let Some(v) = take_non_null(&mut map, "location") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Location))
+        } else if let Some(v) = take_non_null(&mut map, "live_photo") {
+            Some(LivePhoto::deserialize(v).map(|mut lp| {
+                if lp.photo.is_none() {
+                    if let Some(photo_val) = take_non_null(&mut map, "photo") {
+                        if let Ok(photo) = Vec::<PhotoSize>::deserialize(photo_val) {
+                            lp.photo = Some(photo);
+                        }
+                    }
+                }
+                ExternalReplyInfoKind::LivePhoto(lp)
+            }))
+        } else if let Some(v) = take_non_null(&mut map, "photo") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Photo))
+        } else if let Some(v) = take_non_null(&mut map, "document") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Document))
+        } else if let Some(v) = take_non_null(&mut map, "poll") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Poll))
+        } else if let Some(v) = take_non_null(&mut map, "checklist") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Checklist))
+        } else if let Some(v) = take_non_null(&mut map, "sticker") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Sticker))
+        } else if let Some(v) = take_non_null(&mut map, "story") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Story))
+        } else if let Some(v) = take_non_null(&mut map, "giveaway") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Giveaway))
+        } else if let Some(v) = take_non_null(&mut map, "giveaway_winners") {
+            Some(parse_variant(v, ExternalReplyInfoKind::GiveawayWinners))
+        } else if let Some(v) = take_non_null(&mut map, "video") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Video))
+        } else if let Some(v) = take_non_null(&mut map, "video_note") {
+            Some(parse_variant(v, ExternalReplyInfoKind::VideoNote))
+        } else if let Some(v) = take_non_null(&mut map, "voice") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Voice))
+        } else if let Some(v) = take_non_null(&mut map, "invoice") {
+            Some(parse_variant(v, ExternalReplyInfoKind::Invoice))
+        } else {
+            take_non_null(&mut map, "widget")
+                .map(|v| parse_variant(v, ExternalReplyInfoKind::Widget))
+        }
+        .transpose()
+        .map_err(serde::de::Error::custom)?;
+
+        let header = ExternalReplyInfoHeader::deserialize(serde_json::Value::Object(map))
+            .map_err(serde::de::Error::custom)?;
+
+        Ok(Self {
+            origin: header.origin,
+            chat: header.chat,
+            message_id: header.message_id,
+            link_preview_options: header.link_preview_options,
+            has_media_spoiler: header.has_media_spoiler,
+            kind,
+        })
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -147,5 +259,28 @@ mod tests {
         let value = serde_json::to_value(&reply).unwrap();
         assert!(value.get("photo").is_some());
         assert_eq!(serde_json::from_value::<ExternalReplyInfo>(value).unwrap(), reply);
+    }
+
+    #[test]
+    fn prefers_live_photo_and_preserves_widget_content() {
+        let photo = format!(
+            r#"{{{CHANNEL_ORIGIN},"live_photo":{{"file_id":"live","file_unique_id":"unique","width":1,"height":1,"duration":1}},"photo":[{{"file_id":"photo","file_unique_id":"unique","width":1,"height":1}}]}}"#
+        );
+        let reply: ExternalReplyInfo = serde_json::from_str(&photo).unwrap();
+        assert!(
+            matches!(reply.kind, Some(ExternalReplyInfoKind::LivePhoto(p)) if p.photo.as_ref().is_some_and(|photos| photos.len() == 1))
+        );
+
+        let widget = r#"{"origin":{"type":"user","date":0,"sender_user":{"id":1,"is_bot":false,"first_name":"Sender"}},"widget":{"html":"example"}}"#;
+        let reply: ExternalReplyInfo = serde_json::from_str(widget).unwrap();
+        assert_eq!(reply.message_id, None);
+        assert!(
+            matches!(reply.kind, Some(ExternalReplyInfoKind::Widget(ref w)) if w.html == "example")
+        );
+        assert_eq!(
+            serde_json::from_value::<ExternalReplyInfo>(serde_json::to_value(&reply).unwrap())
+                .unwrap(),
+            reply
+        );
     }
 }

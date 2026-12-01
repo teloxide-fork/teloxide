@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for Telegram Bot API 10.4, including widget query filters [**BC**]
 - Support for Telegram Bot API 10.5, including `BotFullInfo` in dispatcher dependencies [**BC**]
 
+### Fixed
+
+- Avoid panics when filtering commands for bots without a primary username.
+- Keep guest messages out of chat dialogues.
+
 ## 0.18.0 - 2026-10-10
 
 ### Changed

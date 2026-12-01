@@ -18,7 +18,18 @@ pub struct Voice {
     pub duration: Seconds,
 
     /// MIME type of the file as defined by sender.
-    #[serde(with = "crate::types::non_telegram_types::mime::opt_deser")]
+    #[serde(default, with = "crate::types::non_telegram_types::mime::opt_deser")]
     #[cfg_attr(test, schemars(with = "Option<String>"))]
     pub mime_type: Option<Mime>,
+}
+
+#[cfg(test)]
+mod missing_mime_type_tests {
+    #[test]
+    fn deserialize_without_mime_type() {
+        let media: super::Voice =
+            serde_json::from_str(r#"{"file_id":"id","file_unique_id":"unique","duration":1}"#)
+                .unwrap();
+        assert!(media.mime_type.is_none());
+    }
 }

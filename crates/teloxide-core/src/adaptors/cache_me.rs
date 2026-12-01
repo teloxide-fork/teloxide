@@ -14,21 +14,16 @@ use once_cell::sync::OnceCell;
 use url::Url;
 
 use crate::{
-    payloads::{
-        GetMe, RemoveMyProfilePhoto, SetMyDescription, SetMyName, SetMyProfilePhoto, SetMySettings,
-        SetMyShortDescription,
-    },
+    payloads::GetMe,
     requests::{HasPayload, Output, Request, Requester},
     types::*,
 };
 
 /// `get_me` cache.
 ///
-/// Bot's user is hardly ever changed, so sometimes it's reasonable to cache
-/// response from `get_me` method.
-/// After changing settings with
-/// [`set_my_settings`](Requester::set_my_settings), call [`clear`](Self::clear)
-/// to refresh the cached bot info on the next `get_me`.
+/// Successful bot settings and profile changes made through this adaptor
+/// invalidate the cache shared by its clones. Use [`clear`](Self::clear) to
+/// refresh this handle after a change made outside the adaptor.
 #[derive(Clone, Debug)]
 pub struct CacheMe<B> {
     bot: B,

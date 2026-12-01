@@ -14,6 +14,8 @@ Note that the list of required changes is not fully exhaustive and it may lack s
 
 ### teloxide-core
 
+`post_story`, `edit_story`, and `replace_sticker_in_set` now return multipart requests. In explicit request type annotations, replace `JsonRequest` with `MultipartRequest` for these methods. Handle the new fallback variants in exhaustive matches on `MessageEntityKind`, `InlineKeyboardButtonKind`, `ButtonStyle`, and `UniqueGiftOrigin`.
+
 Bot API 10.4 makes `chat_id` optional on `send_message`, `send_rich_message`, `send_animation`, `send_audio`, `send_contact`, `send_document`, `send_live_photo`, `send_location`, `send_photo`, `send_sticker`, `send_venue`, `send_video`, `send_video_note`, and `send_voice`. Move the chat from the constructor to the `.chat_id(...)` setter (available via `prelude::*`). These payloads now store `Option<Recipient>`.
 
 ```diff

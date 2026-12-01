@@ -128,6 +128,18 @@ impl MessageEntity {
         Self { kind: MessageEntityKind::CustomEmoji { custom_emoji_id }, offset, length }
     }
 
+    /// Create a message entity representing a bank card number.
+    #[must_use]
+    pub const fn bank_card_number(offset: usize, length: usize) -> Self {
+        Self { kind: MessageEntityKind::BankCardNumber, offset, length }
+    }
+
+    /// Create a message entity representing a TON blockchain address.
+    #[must_use]
+    pub const fn ton_address(offset: usize, length: usize) -> Self {
+        Self { kind: MessageEntityKind::TonAddress, offset, length }
+    }
+
     #[must_use]
     pub fn kind(mut self, val: MessageEntityKind) -> Self {
         self.kind = val;
@@ -243,11 +255,8 @@ impl<'a> MessageEntityRef<'a> {
     }
 }
 
-#[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
-#[serde(tag = "type")]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(test, derive(schemars::JsonSchema), schemars(tag = "type", rename_all = "snake_case"))]
 pub enum MessageEntityKind {
     Mention,
     Hashtag,
@@ -284,6 +293,248 @@ pub enum MessageEntityKind {
         unix_time: Option<i64>,
         date_time_format: Option<String>,
     },
+    /// An entity type unknown to this version of the library.
+    #[cfg_attr(test, schemars(skip))]
+    Unknown {
+        kind: String,
+    },
+}
+
+#[serde_with::skip_serializing_none]
+#[derive(Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+enum KnownMessageEntityKindRef<'a> {
+    Mention,
+    Hashtag,
+    Cashtag,
+    BotCommand,
+    Url,
+    Email,
+    PhoneNumber,
+    Bold,
+    Blockquote,
+    ExpandableBlockquote,
+    Italic,
+    Underline,
+    Strikethrough,
+    Spoiler,
+    Code,
+    Pre { language: Option<&'a str> },
+    TextLink { url: &'a reqwest::Url },
+    TextMention { user: &'a User },
+    CustomEmoji { custom_emoji_id: &'a CustomEmojiId },
+    DateTime { unix_time: Option<i64>, date_time_format: Option<&'a str> },
+    BankCardNumber,
+    TonAddress,
+}
+
+impl Serialize for MessageEntityKind {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeMap;
+
+        let known = match self {
+            Self::Mention => KnownMessageEntityKindRef::Mention,
+            Self::Hashtag => KnownMessageEntityKindRef::Hashtag,
+            Self::Cashtag => KnownMessageEntityKindRef::Cashtag,
+            Self::BotCommand => KnownMessageEntityKindRef::BotCommand,
+            Self::Url => KnownMessageEntityKindRef::Url,
+            Self::Email => KnownMessageEntityKindRef::Email,
+            Self::PhoneNumber => KnownMessageEntityKindRef::PhoneNumber,
+            Self::Bold => KnownMessageEntityKindRef::Bold,
+            Self::Blockquote => KnownMessageEntityKindRef::Blockquote,
+            Self::ExpandableBlockquote => KnownMessageEntityKindRef::ExpandableBlockquote,
+            Self::Italic => KnownMessageEntityKindRef::Italic,
+            Self::Underline => KnownMessageEntityKindRef::Underline,
+            Self::Strikethrough => KnownMessageEntityKindRef::Strikethrough,
+            Self::Spoiler => KnownMessageEntityKindRef::Spoiler,
+            Self::Code => KnownMessageEntityKindRef::Code,
+            Self::Pre { language } => {
+                KnownMessageEntityKindRef::Pre { language: language.as_deref() }
+            }
+            Self::TextLink { url } => KnownMessageEntityKindRef::TextLink { url },
+            Self::TextMention { user } => KnownMessageEntityKindRef::TextMention { user },
+            Self::CustomEmoji { custom_emoji_id } => {
+                KnownMessageEntityKindRef::CustomEmoji { custom_emoji_id }
+            }
+            Self::DateTime { unix_time, date_time_format } => KnownMessageEntityKindRef::DateTime {
+                unix_time: *unix_time,
+                date_time_format: date_time_format.as_deref(),
+            },
+            Self::BankCardNumber => KnownMessageEntityKindRef::BankCardNumber,
+            Self::TonAddress => KnownMessageEntityKindRef::TonAddress,
+            Self::Unknown { kind } => {
+                let mut map = serializer.serialize_map(Some(1))?;
+                map.serialize_entry("type", kind)?;
+                return map.end();
+            }
+        };
+
+        known.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for MessageEntityKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct MessageEntityKindVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for MessageEntityKindVisitor {
+            type Value = MessageEntityKind;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("a message entity")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                let mut entity_type: Option<std::borrow::Cow<'de, str>> = None;
+                let mut language: Option<String> = None;
+                let mut url: Option<reqwest::Url> = None;
+                let mut user: Option<User> = None;
+                let mut custom_emoji_id: Option<CustomEmojiId> = None;
+                let mut unix_time: Option<i64> = None;
+                let mut date_time_format: Option<String> = None;
+
+                // Buffer raw field values only when an out-of-order key arrives
+                // before `"type"`, so unknown future entities that reuse field
+                // names with new schemas never fail deserialization.
+                let mut pending_language: Option<serde_json::Value> = None;
+                let mut pending_url: Option<serde_json::Value> = None;
+                let mut pending_user: Option<serde_json::Value> = None;
+                let mut pending_custom_emoji_id: Option<serde_json::Value> = None;
+                let mut pending_unix_time: Option<serde_json::Value> = None;
+                let mut pending_date_time_format: Option<serde_json::Value> = None;
+
+                while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
+                    match (entity_type.as_deref(), key.as_ref()) {
+                        (_, "type") => {
+                            if entity_type.is_some() {
+                                return Err(serde::de::Error::duplicate_field("type"));
+                            }
+                            entity_type = Some(map.next_value()?);
+                        }
+                        (Some("pre"), "language") => language = map.next_value()?,
+                        (Some("text_link"), "url") => url = Some(map.next_value()?),
+                        (Some("text_mention"), "user") => user = Some(map.next_value()?),
+                        (Some("custom_emoji"), "custom_emoji_id") => {
+                            custom_emoji_id = Some(map.next_value()?)
+                        }
+                        (Some("date_time"), "unix_time") => unix_time = map.next_value()?,
+                        (Some("date_time"), "date_time_format") => {
+                            date_time_format = map.next_value()?
+                        }
+                        (Some(_), _) => {
+                            let _ = map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                        (None, "language") => pending_language = Some(map.next_value()?),
+                        (None, "url") => pending_url = Some(map.next_value()?),
+                        (None, "user") => pending_user = Some(map.next_value()?),
+                        (None, "custom_emoji_id") => {
+                            pending_custom_emoji_id = Some(map.next_value()?)
+                        }
+                        (None, "unix_time") => pending_unix_time = Some(map.next_value()?),
+                        (None, "date_time_format") => {
+                            pending_date_time_format = Some(map.next_value()?)
+                        }
+                        (None, _) => {
+                            let _ = map.next_value::<serde::de::IgnoredAny>()?;
+                        }
+                    }
+                }
+
+                let Some(entity_type) = entity_type else {
+                    return Err(serde::de::Error::missing_field("type"));
+                };
+
+                match entity_type.as_ref() {
+                    "mention" => Ok(MessageEntityKind::Mention),
+                    "hashtag" => Ok(MessageEntityKind::Hashtag),
+                    "cashtag" => Ok(MessageEntityKind::Cashtag),
+                    "bot_command" => Ok(MessageEntityKind::BotCommand),
+                    "url" => Ok(MessageEntityKind::Url),
+                    "email" => Ok(MessageEntityKind::Email),
+                    "phone_number" => Ok(MessageEntityKind::PhoneNumber),
+                    "bold" => Ok(MessageEntityKind::Bold),
+                    "blockquote" => Ok(MessageEntityKind::Blockquote),
+                    "expandable_blockquote" => Ok(MessageEntityKind::ExpandableBlockquote),
+                    "italic" => Ok(MessageEntityKind::Italic),
+                    "underline" => Ok(MessageEntityKind::Underline),
+                    "strikethrough" => Ok(MessageEntityKind::Strikethrough),
+                    "spoiler" => Ok(MessageEntityKind::Spoiler),
+                    "code" => Ok(MessageEntityKind::Code),
+                    "pre" => {
+                        let language = match (language, pending_language) {
+                            (Some(lang), _) => Some(lang),
+                            (None, Some(val)) => Option::<String>::deserialize(val)
+                                .map_err(serde::de::Error::custom)?,
+                            (None, None) => None,
+                        };
+                        Ok(MessageEntityKind::Pre { language })
+                    }
+                    "text_link" => {
+                        let url = match (url, pending_url) {
+                            (Some(u), _) => u,
+                            (None, Some(val)) => {
+                                reqwest::Url::deserialize(val).map_err(serde::de::Error::custom)?
+                            }
+                            (None, None) => return Err(serde::de::Error::missing_field("url")),
+                        };
+                        Ok(MessageEntityKind::TextLink { url })
+                    }
+                    "text_mention" => {
+                        let user = match (user, pending_user) {
+                            (Some(u), _) => u,
+                            (None, Some(val)) => {
+                                User::deserialize(val).map_err(serde::de::Error::custom)?
+                            }
+                            (None, None) => return Err(serde::de::Error::missing_field("user")),
+                        };
+                        Ok(MessageEntityKind::TextMention { user })
+                    }
+                    "custom_emoji" => {
+                        let custom_emoji_id = match (custom_emoji_id, pending_custom_emoji_id) {
+                            (Some(id), _) => id,
+                            (None, Some(val)) => {
+                                CustomEmojiId::deserialize(val).map_err(serde::de::Error::custom)?
+                            }
+                            (None, None) => {
+                                return Err(serde::de::Error::missing_field("custom_emoji_id"))
+                            }
+                        };
+                        Ok(MessageEntityKind::CustomEmoji { custom_emoji_id })
+                    }
+                    "date_time" => {
+                        let unix_time = match (unix_time, pending_unix_time) {
+                            (Some(ts), _) => Some(ts),
+                            (None, Some(val)) => {
+                                Option::<i64>::deserialize(val).map_err(serde::de::Error::custom)?
+                            }
+                            (None, None) => None,
+                        };
+                        let date_time_format = match (date_time_format, pending_date_time_format) {
+                            (Some(fmt), _) => Some(fmt),
+                            (None, Some(val)) => Option::<String>::deserialize(val)
+                                .map_err(serde::de::Error::custom)?,
+                            (None, None) => None,
+                        };
+                        Ok(MessageEntityKind::DateTime { unix_time, date_time_format })
+                    }
+                    "bank_card_number" => Ok(MessageEntityKind::BankCardNumber),
+                    "ton_address" => Ok(MessageEntityKind::TonAddress),
+                    _ => Ok(MessageEntityKind::Unknown { kind: entity_type.into_owned() }),
+                }
+            }
+        }
+
+        deserializer.deserialize_map(MessageEntityKindVisitor)
+    }
 }
 
 #[cfg(test)]
@@ -475,5 +726,23 @@ mod tests {
             parsed,
             [entity if entity.text() == "" && entity.kind() == &Bold, entity if entity.text() == "" && entity.kind() == &Italic]
         );
+    }
+
+    #[test]
+    fn unknown_entity_type_roundtrips_even_with_out_of_order_fields() {
+        let entity: MessageEntity = serde_json::from_str(
+            r#"{"url":{"new":"layout"},"offset":0,"length":1,"type":"future_link"}"#,
+        )
+        .unwrap();
+        assert_eq!(entity.kind, MessageEntityKind::Unknown { kind: "future_link".to_owned() });
+        assert_eq!(
+            serde_json::to_value(entity).unwrap(),
+            serde_json::json!({"type":"future_link","offset":0,"length":1})
+        );
+        let link: MessageEntity = serde_json::from_str(
+            r#"{"url":"https://example.com/","offset":0,"length":1,"type":"text_link"}"#,
+        )
+        .unwrap();
+        assert!(matches!(link.kind, MessageEntityKind::TextLink { .. }));
     }
 }
