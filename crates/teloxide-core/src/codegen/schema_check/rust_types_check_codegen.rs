@@ -425,6 +425,24 @@ fn extract_fields_from_references_array(
             continue;
         }
 
+        // schemars >= 1.1 represents a flattened `Option<Enum>` as
+        // `anyOf: [{ oneOf: [...] }, {}]`: recurse into the nested union and
+        // skip the empty "anything" schema.
+        if value.get("oneOf").is_some() || value.get("anyOf").is_some() {
+            fields.extend(get_fields_of_rust_object(
+                &value,
+                official_types.clone(),
+                references,
+                initial_object_name.clone(),
+                false,
+                exceptions,
+            ));
+            continue;
+        }
+        if value.as_object().is_some_and(|o| o.is_empty()) {
+            continue;
+        }
+
         let (required, field_type) = get_type(&value, initial_object_name.clone());
 
         if let Kind::Reference { reference } = field_type {
