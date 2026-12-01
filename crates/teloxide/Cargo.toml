@@ -95,7 +95,7 @@ teloxide-macros = { package = "teloxide-fork-macros", path = "../teloxide-macros
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 
-dptree = "0.5.1"
+dptree = { package = "dptree-fork", version = "0.7.0" }
 
 tokio = { version = "1.39", features = ["fs", "macros", "rt-multi-thread"] }
 tokio-util = "0.7"
