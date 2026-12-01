@@ -6,6 +6,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Changed
+
+- [**BC**] The minimum supported Rust version is now 1.94.
+- [**BC**] Since 0.19.1, `teloxide` uses `dptree-fork` 0.7 instead of upstream `dptree`. Use `teloxide::dptree` or declare `dptree = { package = "dptree-fork", version = "0.7" }`.
+- [**BC**] SQL dialogue storages use SQLx 0.9. SQLite and PostgreSQL storage features now enable only their respective databases; the bundled SQLite version is patched.
+
 ## 0.19.1 - 2026-12-01
 
 ### Changed

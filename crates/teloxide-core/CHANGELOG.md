@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+- [**BC**] The minimum supported Rust version is now 1.94.
+
 ## 0.15.0 - 2026-12-01
 
 ### Added

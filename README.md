@@ -61,7 +61,7 @@ $ set TELOXIDE_TOKEN=<Your token here>
 $ $env:TELOXIDE_TOKEN=<Your token here>
 ```
 
- 4. Make sure that your Rust compiler is up to date (`teloxide` currently requires rustc at least version 1.89):
+ 4. Make sure that your Rust compiler is up to date (`teloxide` currently requires rustc at least version 1.94):
 ```bash
 # If you're using stable
 $ rustup update stable
@@ -78,7 +78,7 @@ $ rustup override set nightly
 teloxide = { package = "teloxide-fork", version = "0.19.1", features = ["macros"] }
 log = "0.4"
 pretty_env_logger = "0.5"
-tokio = { version =  "1.39", features = ["rt-multi-thread", "macros"] }
+tokio = { version = "1.53.3", features = ["rt-multi-thread", "macros"] }
 ```
 
 _Note: if there is functionality in master that is not released yet, you can pull the Git repository as follows:_
@@ -93,7 +93,7 @@ teloxide = { package = "teloxide-fork", git = "https://github.com/teloxide-fork/
 
 This bot replies with a dice to each received message:
 
-[[`examples/throw_dice.rs`](crates/teloxide/examples/throw_dice.rs)]
+[[`examples/throw_dice.rs`](https://github.com/teloxide-fork/teloxide/blob/master/crates/teloxide/examples/throw_dice.rs)]
 
 ```rust,no_run
 use teloxide::prelude::*;
@@ -128,7 +128,7 @@ Commands are strongly typed and defined declaratively, similar to how we define 
 [structopt]: https://docs.rs/structopt/0.3.9/structopt/
 [serde-json]: https://github.com/serde-rs/json
 
-[[`examples/command.rs`](crates/teloxide/examples/command.rs)]
+[[`examples/command.rs`](https://github.com/teloxide-fork/teloxide/blob/master/crates/teloxide/examples/command.rs)]
 
 ```rust,no_run
 use teloxide::{prelude::*, utils::command::BotCommands};
@@ -143,25 +143,32 @@ async fn main() {
     Command::repl(bot, answer).await;
 }
 
+/// These commands are supported:
 #[derive(BotCommands, Clone)]
-#[command(rename_rule = "lowercase", description = "These commands are supported:")]
+#[command(rename_rule = "lowercase")]
 enum Command {
-    #[command(description = "display this text.")]
+    /// Display this text.
+    #[command(aliases = ["h", "?"])]
     Help,
-    #[command(description = "handle a username.")]
+    /// Handle a username.
+    #[command(alias = "u")]
     Username(String),
-    #[command(description = "handle a username and an age.", parse_with = "split")]
+    /// Handle a username and an age.
+    #[command(parse_with = "split", alias = "ua", hide_aliases)]
     UsernameAndAge { username: String, age: u8 },
 }
 
 async fn answer(bot: Bot, msg: Message, cmd: Command) -> ResponseResult<()> {
     match cmd {
-        Command::Help => bot.send_message(msg.chat.id, Command::descriptions().to_string()).await?,
+        Command::Help => {
+            bot.send_message(Command::descriptions().to_string()).chat_id(msg.chat.id).await?
+        }
         Command::Username(username) => {
-            bot.send_message(msg.chat.id, format!("Your username is @{username}.")).await?
+            bot.send_message(format!("Your username is @{username}.")).chat_id(msg.chat.id).await?
         }
         Command::UsernameAndAge { username, age } => {
-            bot.send_message(msg.chat.id, format!("Your username is @{username} and age is {age}."))
+            bot.send_message(format!("Your username is @{username} and age is {age}."))
+                .chat_id(msg.chat.id)
                 .await?
         }
     };
@@ -182,9 +189,9 @@ A dialogue is typically described by an enumeration where each variant is one po
 
 Below is a bot that asks you three questions and then sends the answers back to you:
 
-[[`examples/dialogue.rs`](crates/teloxide/examples/dialogue.rs)]
+[[`examples/dialogue.rs`](https://github.com/teloxide-fork/teloxide/blob/master/crates/teloxide/examples/dialogue.rs)]
 
-```rust,ignore
+```rust,no_run
 use teloxide::{dispatching::dialogue::InMemStorage, prelude::*};
 
 type MyDialogue = Dialogue<State, InMemStorage<State>>;
@@ -230,7 +237,7 @@ async fn main() {
 }
 
 async fn start(bot: Bot, dialogue: MyDialogue, msg: Message) -> HandlerResult {
-    bot.send_message(msg.chat.id, "Let's start! What's your full name?").await?;
+    bot.send_message("Let's start! What's your full name?").chat_id(msg.chat.id).await?;
     dialogue.update(State::ReceiveFullName).await?;
     Ok(())
 }
@@ -238,11 +245,11 @@ async fn start(bot: Bot, dialogue: MyDialogue, msg: Message) -> HandlerResult {
 async fn receive_full_name(bot: Bot, dialogue: MyDialogue, msg: Message) -> HandlerResult {
     match msg.text() {
         Some(text) => {
-            bot.send_message(msg.chat.id, "How old are you?").await?;
+            bot.send_message("How old are you?").chat_id(msg.chat.id).await?;
             dialogue.update(State::ReceiveAge { full_name: text.into() }).await?;
         }
         None => {
-            bot.send_message(msg.chat.id, "Send me plain text.").await?;
+            bot.send_message("Send me plain text.").chat_id(msg.chat.id).await?;
         }
     }
 
@@ -257,11 +264,11 @@ async fn receive_age(
 ) -> HandlerResult {
     match msg.text().map(|text| text.parse::<u8>()) {
         Some(Ok(age)) => {
-            bot.send_message(msg.chat.id, "What's your location?").await?;
+            bot.send_message("What's your location?").chat_id(msg.chat.id).await?;
             dialogue.update(State::ReceiveLocation { full_name, age }).await?;
         }
         _ => {
-            bot.send_message(msg.chat.id, "Send me a number.").await?;
+            bot.send_message("Send me a number.").chat_id(msg.chat.id).await?;
         }
     }
 
@@ -277,11 +284,11 @@ async fn receive_location(
     match msg.text() {
         Some(location) => {
             let report = format!("Full name: {full_name}\nAge: {age}\nLocation: {location}");
-            bot.send_message(msg.chat.id, report).await?;
+            bot.send_message(report).chat_id(msg.chat.id).await?;
             dialogue.exit().await?;
         }
         None => {
-            bot.send_message(msg.chat.id, "Send me plain text.").await?;
+            bot.send_message("Send me plain text.").chat_id(msg.chat.id).await?;
         }
     }
 
@@ -293,7 +300,7 @@ async fn receive_location(
     <img src="https://github.com/teloxide-fork/teloxide/blob/master/media/dialogue.gif?raw=true" width="420" />
 </div>
 
-[More examples >>](crates/teloxide/examples/)
+[More examples >>](https://github.com/teloxide-fork/teloxide/tree/master/crates/teloxide/examples)
 
 ## Testing
 
@@ -309,17 +316,15 @@ The community has made a crate called [`teloxide_tests`](https://github.com/Last
 
 ## FAQ
 
-**Q: Where I can ask questions?**
+**Q: Where can I ask questions?**
 
 A:
 
- - [Issues] is a good place for well-formed questions about the library design, enhancements, and bug reports.
- - [GitHub Discussions] is a place where you can ask us for help in a less formal manner.
- - If you need quick help in real-time, you should ask a question in [our official Telegram group].
+ - For general teloxide questions, ask in the [teloxide community Telegram group].
+ - The fork does not use GitHub Issues or Discussions. To propose a fix, open a pull request in the [fork repository].
 
-[Issues]: https://github.com/teloxide-fork/teloxide/issues
-[our official Telegram group]: https://t.me/teloxide
-[GitHub Discussions]: https://github.com/teloxide-fork/teloxide/discussions
+[teloxide community Telegram group]: https://t.me/teloxide
+[fork repository]: https://github.com/teloxide-fork/teloxide
 
 **Q: Do you support the Telegram API for clients?**
 
@@ -327,11 +332,11 @@ A: No, only the bots API.
 
 **Q: Can I use webhooks?**
 
-A: You can! `teloxide` has a built-in support for webhooks in `dispatching::update_listeners::webhooks` module. See how it's used in [`examples/ngrok_ping_pong_bot.rs`](crates/teloxide/examples/ngrok_ping_pong.rs) and [`examples/heroku_ping_pong_bot.rs`](crates/teloxide/examples/heroku_ping_pong.rs).
+A: You can! `teloxide` supports webhooks in `update_listeners::webhooks`. See [`examples/ngrok_ping_pong.rs`](https://github.com/teloxide-fork/teloxide/blob/master/crates/teloxide/examples/ngrok_ping_pong.rs) and [`examples/heroku_ping_pong.rs`](https://github.com/teloxide-fork/teloxide/blob/master/crates/teloxide/examples/heroku_ping_pong.rs).
 
 **Q: Can I handle both callback queries and messages within a single dialogue?**
 
-A: Yes, see [`examples/purchase.rs`](crates/teloxide/examples/purchase.rs).
+A: Yes, see [`examples/purchase.rs`](https://github.com/teloxide-fork/teloxide/blob/master/crates/teloxide/examples/purchase.rs).
 
 **Q: How can I organize complex logic?**
 
@@ -370,4 +375,4 @@ See [2500+ other public repositories using `teloxide` >>](https://github.com/tel
 
 ## Contributing
 
-See [`CONRIBUTING.md`](CONTRIBUTING.md).
+See [`CONTRIBUTING.md`](https://github.com/teloxide-fork/teloxide/blob/master/CONTRIBUTING.md).

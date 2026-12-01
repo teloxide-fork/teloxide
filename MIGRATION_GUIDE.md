@@ -1,6 +1,12 @@
 This document describes breaking changes of `teloxide` crate, as well as the ways to update code.
 Note that the list of required changes is not fully exhaustive and it may lack something in rare cases.
 
+## unreleased
+
+- [**BC**] Update your Rust toolchain to 1.94 or newer.
+- [**BC**] Since `teloxide-fork` 0.19.1, dispatcher types come from `dptree-fork`, not upstream `dptree`. Use `teloxide::dptree`, or change your direct dependency to `dptree = { package = "dptree-fork", version = "0.7" }`. Imports can still use the name `dptree`.
+- [**BC**] SQLite and PostgreSQL dialogue storages now use SQLx 0.9. If your code uses SQLx types exposed by storage errors or shares its bundled SQLite dependency, update your dependencies to match. Storage features only enable their own database backend: enable a feature for each backend you use.
+
 ## 0.18 -> 0.19
 
 ### teloxide
