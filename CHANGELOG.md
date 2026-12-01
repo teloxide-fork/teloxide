@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Storage::keys` to enumerate dialogue chat IDs in built-in storages. Existing custom storages can opt in by overriding the default implementation ([#1423](https://github.com/teloxide/teloxide/pull/1423)).
 
+### Changed
+
+- `ErrorHandler::handle_error` and error-handler closures now take a `DependencyMap` as their second argument. Dispatcher errors receive the initial dependencies; `OnError` provides an empty map ([#1080](https://github.com/teloxide/teloxide/pull/1080)). [**BC**]
+
 ## 0.18.0 - 2026-10-10
 
 ### Changed

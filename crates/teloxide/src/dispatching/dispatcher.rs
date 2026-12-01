@@ -74,6 +74,11 @@ where
 
     /// Specifies a handler that will be called on a handler error.
     ///
+    /// Its dependency map contains the dependencies available before
+    /// dispatching the update, including the bot, [`crate::types::Me`] and
+    /// the current [`Update`]. Values added by the handler tree are not
+    /// included.
+    ///
     /// By default, it is [`LoggingErrorHandler`].
     #[must_use]
     pub fn error_handler(self, handler: Arc<dyn ErrorHandler<Err> + Send + Sync>) -> Self {
@@ -371,6 +376,8 @@ where
     /// `update_listener_error_handler`.
     ///
     /// This method adds the same dependencies as [`Dispatcher::dispatch`].
+    /// The listener error handler receives those initial dependencies, but
+    /// there is no current update when receiving an update fails.
     pub async fn dispatch_with_listener<'a, UListener, Eh>(
         &'a mut self,
         update_listener: UListener,
@@ -523,7 +530,7 @@ where
 
                 worker.tx.send(upd).await.expect("TX is dead");
             }
-            Err(err) => err_handler.clone().handle_error(err).await,
+            Err(err) => err_handler.clone().handle_error(err, self.dependencies.clone()).await,
         }
     }
 
@@ -678,9 +685,9 @@ async fn handle_update<Err>(
     let mut deps = deps.deref().clone();
     deps.insert(update);
 
-    match handler.dispatch(deps).await {
+    match handler.dispatch(deps.clone()).await {
         ControlFlow::Break(Ok(())) => {}
-        ControlFlow::Break(Err(err)) => error_handler.clone().handle_error(err).await,
+        ControlFlow::Break(Err(err)) => error_handler.handle_error(err, deps).await,
         ControlFlow::Continue(deps) => {
             let update = deps.get();
             (default_handler)(update).await;
@@ -701,6 +708,50 @@ mod tests {
     use teloxide_core::Bot;
 
     use super::*;
+
+    #[tokio::test]
+    async fn handler_error_receives_initial_dependencies() {
+        let initial = dptree::deps!["configured"];
+        let handler = dptree::map(|| 42_u32).endpoint(|| async { Err("handler failed") });
+        let update = Update {
+            id: crate::types::UpdateId(1),
+            kind: UpdateKind::Error(serde_json::Value::Null),
+        };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        let tx = std::sync::Mutex::new(Some(tx));
+        let error_handler = move |err, deps: DependencyMap| {
+            let tx = tx.lock().unwrap().take().unwrap();
+            async move { tx.send((err, deps)).unwrap() }
+        };
+
+        handle_update(
+            update,
+            Arc::new(initial),
+            Arc::new(handler),
+            Arc::new(|_| unreachable!()),
+            Arc::new(error_handler),
+        )
+        .await;
+
+        let (err, deps) = rx.await.unwrap();
+        assert_eq!(err, "handler failed");
+        assert_eq!(*deps.try_get::<&str>().unwrap(), "configured");
+        assert_eq!(deps.try_get::<Update>().unwrap().id, crate::types::UpdateId(1));
+        assert!(deps.try_get::<u32>().is_none());
+    }
+
+    #[tokio::test]
+    async fn listener_error_receives_initial_dependencies_without_current_update() {
+        let mut dispatcher = Dispatcher::<_, Infallible, _>::builder(Bot::new(""), dptree::entry())
+            .dependencies(dptree::deps!["configured"])
+            .build();
+        let error_handler = Arc::new(|err, deps: DependencyMap| async move {
+            assert_eq!(err, "listener failed");
+            assert_eq!(*deps.try_get::<&str>().unwrap(), "configured");
+            assert!(deps.try_get::<Update>().is_none());
+        });
+        dispatcher.process_update(Err("listener failed"), &error_handler).await;
+    }
 
     #[tokio::test]
     async fn test_tokio_spawn() {
