@@ -22,7 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Masked credentials in `Bot` debug, trace logs for secret methods, and download errors. The default client disables Referer headers and rejects cross-origin redirects.
 - Preserved custom API URL prefixes, correct relative download paths, and the common Telegram method routes for Rust sibling payloads.
 - Applied per-request timeouts for long polling. Shared multipart readers report cancellation instead of hanging, and empty nested multipart objects serialize as `{}`.
-- Made chat ID classification non-panicking and recognized channel direct-message monoforums. Throttle keeps FIFO ordering across retries, honors remaining slow-mode waits, expires stale slow-mode settings, and serves control requests while idle or paused.
+- [**BC**] Made chat ID classification non-panicking and recognized channel direct-message monoforums. Zero is not a user ID (`UserId::MIN` is now 1). Throttle keeps FIFO ordering across retries, honors remaining slow-mode waits, expires stale slow-mode settings, and serves control requests while idle or paused.
 - Default parse mode no longer overrides explicit entity lists and visits checklist tasks, guest results, and inline replacement content. `CacheMe` invalidates on a failed or cancelled mutation when the outcome is uncertain.
 
 ## 0.15.0 - 2026-12-01

@@ -10,6 +10,7 @@ Note that the list of required changes is not fully exhaustive and it may lack s
 - [**BC**] Both `Bot::download_file_stream` and `net::download_file_stream` now yield `DownloadError` rather than raw reqwest errors. Use `DownloadError::Network` or `DownloadError::Io` when matching errors. The lower-level helper accepts only relative Telegram file paths; `Bot` reads local absolute paths for loopback API servers.
 - [**BC**] Match malformed responses with `RequestError::InvalidJson(error)` and use `error.raw_preview()` only when it is safe to inspect the response. Do not rely on `Display` or `Debug` to print it.
 - [**BC**] `Throttle::limits().await` and `Throttle::set_limits(...).await` now return a `Result`. Handle `RequestError::ThrottleWorkerStopped` and `ThrottleQueueFull` when sending throttled requests. Custom requester error types used with `Throttle` must support `From<RequestError>`.
+- [**BC**] `ChatId(0)` is no longer classified as a user and `UserId::MIN` is now 1. Use `Option` rather than a zero ID to represent a missing user.
 - [**BC**] The requester passed to `.erase()` or `ErasedRequester::new()` must now be `Send + Sync`. The erased requester can be shared between threads; its individual erased requests are still local.
 
 ## 0.18 -> 0.19
