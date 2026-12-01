@@ -27,7 +27,7 @@
 ```toml
 teloxide-core = { package = "teloxide-fork-core", version = "0.15.0" }
 ```
-_Compiler support: requires rustc 1.89+_.
+_Compiler support: requires rustc 1.94+_.
 
 [`teloxide`]: https://docs.rs/teloxide-fork
 [Telegram Bot API]: https://core.telegram.org/bots/api

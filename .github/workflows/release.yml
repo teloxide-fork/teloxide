@@ -7,12 +7,10 @@ on:
         description: Package to release
         type: choice
         required: true
-        default: all
         options:
-          - all
+          - teloxide-fork
           - teloxide-fork-core
           - teloxide-fork-macros
-          - teloxide-fork
       level:
         description: Version bump level
         type: choice
@@ -24,6 +22,7 @@ on:
           - major
 
 permissions:
+  checks: read
   contents: write
 
 concurrency: release
@@ -32,21 +31,36 @@ jobs:
   release:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    env:
-      # Override rust-toolchain.toml (nightly-2025-06-12, cargo 1.89): multi-package
-      # `cargo publish` (publishing in dependency order and waiting for the index)
-      # needs cargo >= 1.90.
-      RUSTUP_TOOLCHAIN: stable
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Require successful CI on release HEAD
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          head=$(git rev-parse HEAD)
+          if [ "$head" != "$(git ls-remote origin refs/heads/master | cut -f1)" ]; then
+            echo "::error::The release SHA $head is no longer master HEAD. Dispatch a new release."
+            exit 1
+          fi
+          passed=$(gh api --method GET --paginate --slurp \
+            "repos/$GITHUB_REPOSITORY/commits/$head/check-runs" \
+            -f 'check_name=CI succeeded' -f 'filter=all' -F 'per_page=100' | \
+            jq -r --arg head "$head" '[.[].check_runs[] | select(.name == "CI succeeded" and .head_sha == $head and .app.slug == "github-actions" and .conclusion != "skipped")] | max_by(.id) | .conclusion == "success"')
+          if [ "$passed" != true ]; then
+            echo "::error::No successful CI succeeded check on $head. Wait for CI and dispatch again."
+            exit 1
+          fi
 
-      - uses: taiki-e/install-action@v2
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
-          tool: cargo-release
+          toolchain: stable
+
+      - name: Install cargo-release
+        run: cargo +stable install cargo-release --version 1.1.7 --locked
 
       - name: Configure git
         run: |
@@ -54,52 +68,53 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
       - name: Release
+        id: publish
         env:
+          RUSTUP_TOOLCHAIN: stable
           PACKAGE: ${{ inputs.package }}
           LEVEL: ${{ inputs.level }}
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          if [ "$PACKAGE" = "all" ]; then
-            packages="teloxide-fork-core teloxide-fork-macros teloxide-fork"
-          else
-            packages="$PACKAGE"
+          if [ "$(git rev-parse HEAD)" != "$(git ls-remote origin refs/heads/master | cut -f1)" ]; then
+            echo "::error::Master changed after CI verification. Dispatch a new release."
+            exit 1
           fi
-          # Release one package per run, in dependency order. cargo-release checks
-          # dependents against the *current* version requirements, so a minor/major
-          # bump of core/macros must be released (and the requirement in
-          # teloxide-fork upgraded) before teloxide-fork itself.
-          : > "$RUNNER_TEMP/release-tags"
-          for pkg in $packages; do
-            cargo release -p "$pkg" "$LEVEL" --execute --no-confirm
-            git tag --points-at HEAD >> "$RUNNER_TEMP/release-tags"
-          done
+          cargo release -p "$PACKAGE" "$LEVEL" --execute --no-confirm
+          case "$PACKAGE" in
+            teloxide-fork-core)   prefix=core-v ;;
+            teloxide-fork-macros) prefix=macros-v ;;
+            teloxide-fork)        prefix=v ;;
+          esac
+          tag=$(git tag --points-at HEAD --list "$prefix*")
+          test -n "$tag"
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Create GitHub Releases
-        if: always()
+      - name: Create GitHub Release if missing
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.publish.outputs.tag }}
         run: |
-          touch "$RUNNER_TEMP/release-tags"
-          sort -u "$RUNNER_TEMP/release-tags" | while read -r tag; do
-            case "$tag" in
-              core-v*)   changelog=crates/teloxide-core/CHANGELOG.md;   version="${tag#core-v}" ;;
-              macros-v*) changelog=crates/teloxide-macros/CHANGELOG.md; version="${tag#macros-v}" ;;
-              v*)        changelog=CHANGELOG.md;                        version="${tag#v}" ;;
-              *) echo "Skipping unknown tag $tag"; continue ;;
-            esac
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "GitHub Release $TAG already exists."
+            exit 0
+          fi
+          case "$TAG" in
+            core-v*)   changelog=crates/teloxide-core/CHANGELOG.md;   version="${TAG#core-v}" ;;
+            macros-v*) changelog=crates/teloxide-macros/CHANGELOG.md; version="${TAG#macros-v}" ;;
+            v*)        changelog=CHANGELOG.md;                        version="${TAG#v}" ;;
+          esac
 
-            awk -v ver="$version" '
-              /^## / {
-                if (found) exit
-                if ($2 == ver) { found = 1; next }
-              }
-              found { print }
-            ' "$changelog" > notes.md
+          awk -v ver="$version" '
+            /^## / {
+              if (found) exit
+              if ($2 == ver) { found = 1; next }
+            }
+            found { print }
+          ' "$changelog" > notes.md
 
-            if [ ! -s notes.md ]; then
-              echo "No changelog section for $version in $changelog" >&2
-              echo "Release $tag" > notes.md
-            fi
+          if [ ! -s notes.md ]; then
+            echo "No changelog section for $version in $changelog" >&2
+            echo "Release $TAG" > notes.md
+          fi
 
-            gh release create "$tag" --title "$tag" --notes-file notes.md
-          done
+          gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md

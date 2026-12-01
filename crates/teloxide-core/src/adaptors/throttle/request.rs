@@ -15,6 +15,7 @@ use crate::{
     adaptors::throttle::{channel, ChatIdHash, FreezeUntil, RequestLock},
     errors::AsResponseParameters,
     requests::{HasPayload, Output, Request},
+    RequestError,
 };
 
 /// Request returned by [`Throttling`](crate::adaptors::Throttle) methods.
@@ -53,7 +54,7 @@ impl<R: HasPayload + Clone> HasPayload for ThrottlingRequest<R> {
 impl<R> Request for ThrottlingRequest<R>
 where
     R: Request + Clone + Send + Sync + 'static, // TODO: rem static
-    R::Err: AsResponseParameters + Send,
+    R::Err: AsResponseParameters + From<RequestError> + Send,
     Output<R>: Send,
 {
     type Err = R::Err;
@@ -83,7 +84,7 @@ where
 impl<R> IntoFuture for ThrottlingRequest<R>
 where
     R: Request + Clone + Send + Sync + 'static,
-    R::Err: AsResponseParameters + Send,
+    R::Err: AsResponseParameters + From<RequestError> + Send,
     Output<R>: Send,
 {
     type Output = Result<Output<Self>, <Self as Request>::Err>;
@@ -105,54 +106,7 @@ where
     }
 }
 
-// This diagram explains how `ThrottlingRequest` works/what `send` does
-//
-//                                          │
-//                      ThrottlingRequest   │   worker()
-//                                          │
-//                      ┌───────────────┐   │  ┌────────────────────────┐
-//  ┌──────────────────►│request is sent│   │  │see worker documentation│
-//  │                   └───────┬───────┘   │  │and comments for more   │
-//  │                           │           │  │information on how it   │
-//  │                           ▼           │  │actually works          │
-//  │                      ┌─────────┐      │  └────────────────────────┘
-//  │ ┌────────────────┐   │send lock│      │
-//  │ │has worker died?│◄──┤to worker├─────►:───────────┐
-//  │ └─┬─────────────┬┘   └─────────┘      │           ▼
-//  │   │             │                     │  ┌──────────────────┐
-//  │   Y             └─N───────┐           │  │     *magic*      │
-//  │   │                       │           │  └────────┬─────────┘
-//  │   ▼                       ▼           │           │
-//  │ ┌───────────┐    ┌────────────────┐   │           ▼
-//  │ │send inner │    │wait for worker │   │  ┌─────────────────┐
-//  │ │request    │    │to allow sending│◄──:◄─┤ `lock.unlock()` │
-//  │ └───┬───────┘    │this request    │   │  └─────────────────┘
-//  │     │            └────────┬───────┘   │
-//  │     │                     │           │
-//  │     ▼                     ▼           │
-//  │    ┌──────┐  ┌────────────────────┐   │
-//  │    │return│  │send inner request  │   │
-//  │    │result│  │and check its result│   │
-//  │    └──────┘  └─┬─────────┬────────┘   │
-//  │     ▲    ▲     │         │            │
-//  │     │    │     │ Err(RetryAfter(n))   │
-//  │     │    │   else        │            │
-//  │     │    │     │         ▼            │
-//  │     │    └─────┘  ┌───────────────┐   │
-//  │     │             │are retries on?│   │
-//  │     │             └┬─────────────┬┘   │
-//  │     │              │             │    │
-//  │     └────────────N─┘             Y    │
-//  │                                  │    │  ┌──────────────────┐
-//  │                                  ▼    │  │     *magic*      │
-//  │                ┌──────────────────┐   │  └──────────────────┘
-// ┌┴────────────┐   │notify worker that│   │           ▲
-// │retry request│◄──┤RetryAfter error  ├──►:───────────┘
-// └─────────────┘   │has happened      │   │
-//                   └──────────────────┘   │
-//                                          │
-
-/// Actual implementation of the `ThrottlingSend` future
+/// Actual implementation of the `ThrottlingSend` future.
 async fn send<R>(
     mut request: ShareableRequest<R>,
     chat: ChatIdHash,
@@ -160,67 +114,37 @@ async fn send<R>(
 ) -> Result<Output<R>, R::Err>
 where
     R: Request + Send + Sync + 'static,
-    R::Err: AsResponseParameters + Send,
+    R::Err: AsResponseParameters + From<RequestError> + Send,
     Output<R>: Send,
 {
-    // We use option in `ShareableRequest` to `take` when sending by value.
-    //
-    // All unwraps down below will succeed because we always return immediately
-    // after taking.
+    let (lock, mut wait) = channel();
+    worker.send((chat, lock)).await.map_err(|_| RequestError::ThrottleWorkerStopped)?;
 
     loop {
-        let (lock, wait) = channel();
-
-        // The worker is unlikely to drop queue before sending all requests,
-        // but just in case it has dropped the queue, we want to just send the
-        // request.
-        if worker.send((chat, lock)).await.is_err() {
-            log::error!("Worker dropped the queue before sending all requests");
-
-            let res = match &mut request {
-                ShareableRequest::Shared(shared) => shared.send_ref().await,
-                ShareableRequest::Owned(owned) => owned.take().unwrap().await,
-            };
-
-            return res;
-        };
-
-        let (retry, freeze) = wait.await;
-
-        let res = match (retry, &mut request) {
-            // Retries are turned on, use `send_ref` even if we have owned access
-            (true, request) => {
-                let request = match request {
-                    ShareableRequest::Shared(shared) => &**shared,
-                    ShareableRequest::Owned(owned) => owned.as_ref().unwrap(),
-                };
-
-                request.send_ref().await
-            }
-            (false, ShareableRequest::Shared(shared)) => shared.send_ref().await,
-            (false, ShareableRequest::Owned(owned)) => owned.take().unwrap().await,
-        };
-
-        let retry_after = res.as_ref().err().and_then(<_>::retry_after);
-        if let Some(retry_after) = retry_after {
-            let after = retry_after.duration();
-            let until = Instant::now() + after;
-
-            // If we'll retry, we check that worker hasn't died at the start of the loop
-            // otherwise we don't care if the worker is alive or not
-            let _ = freeze.send(FreezeUntil { until, after, chat }).await;
-
-            if retry {
-                // Keep this request's deadline even when the worker treats the
-                // RetryAfter as chat-local slow mode and lets other chats proceed.
-                log::warn!("Freezing, before retrying: {retry_after:?}");
-                tokio::time::sleep_until(until.into()).await;
-            }
+        let permit = wait.await.map_err(|_| RequestError::ThrottleWorkerStopped)??;
+        if worker.is_closed() {
+            return Err(RequestError::ThrottleWorkerStopped.into());
         }
-
-        match res {
-            Err(_) if retry && retry_after.is_some() => continue,
-            res => break res,
+        let result = match (permit.retry, &mut request) {
+            (true, ShareableRequest::Owned(owned)) => owned.as_ref().unwrap().send_ref().await,
+            (false, ShareableRequest::Owned(owned)) => owned.take().unwrap().await,
+            (_, ShareableRequest::Shared(shared)) => shared.send_ref().await,
         };
+        let Some(after) = result.as_ref().err().and_then(AsResponseParameters::retry_after) else {
+            return result;
+        };
+        let after = after.duration();
+        let freeze = FreezeUntil { until: Instant::now() + after, after, chat };
+        if permit.retry {
+            let (lock, next) = channel();
+            permit
+                .finished
+                .send((freeze, Some(lock)))
+                .map_err(|_| RequestError::ThrottleWorkerStopped)?;
+            wait = next;
+        } else {
+            let _ = permit.finished.send((freeze, None));
+            return result;
+        }
     }
 }

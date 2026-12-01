@@ -1,12 +1,8 @@
-use std::{future::Future, sync::Arc};
+use std::future::Future;
 
 use bytes::Bytes;
-use futures::{
-    future::{ready, Either},
-    stream::{once, unfold},
-    FutureExt, Stream, StreamExt,
-};
-use reqwest::{Client, Response, Url};
+use futures::{stream::once, Stream, StreamExt, TryStreamExt};
+use reqwest::{Client, Url};
 use tokio::io::{AsyncWrite, AsyncWriteExt};
 
 use crate::{errors::DownloadError, net::file_url};
@@ -99,38 +95,31 @@ pub fn download_file<'o, D>(
 where
     D: ?Sized + AsyncWrite + Unpin,
 {
-    client.get(file_url(api_url, token, path)).send().then(move |r| async move {
-        let mut res = r?.error_for_status()?;
-
-        while let Some(chunk) = res.chunk().await? {
-            dst.write_all(&chunk).await.map_err(Arc::new)?;
+    let chunks = download_file_stream(client, api_url, token, path);
+    async move {
+        futures::pin_mut!(chunks);
+        while let Some(chunk) = chunks.next().await {
+            dst.write_all(&chunk?).await?;
         }
-
         Ok(())
-    })
+    }
 }
 
-/// Download a file from Telegram as [`Stream`].
+/// Download a file from Telegram as a stream of chunks.
 ///
-/// Note: if you don't need to use a different (from you're bot) client and
-/// don't need to get *all* performance (and you don't, c'mon it's very io-bound
-/// job), then it's recommended to use [`Download::download_file_stream`].
+/// This network-only helper requires a relative Telegram file path. To read
+/// absolute paths returned by a local Bot API server, use
+/// [`Download::download_file_stream`] instead.
 pub fn download_file_stream(
     client: &Client,
     api_url: Url,
     token: &str,
     path: &str,
-) -> impl Stream<Item = reqwest::Result<Bytes>> + 'static {
-    client.get(file_url(api_url, token, path)).send().into_stream().flat_map(|res| {
-        match res.and_then(Response::error_for_status) {
-            Ok(res) => Either::Left(unfold(res, |mut res| async {
-                match res.chunk().await {
-                    Err(err) => Some((Err(err), res)),
-                    Ok(Some(c)) => Some((Ok(c), res)),
-                    Ok(None) => None,
-                }
-            })),
-            Err(err) => Either::Right(once(ready(Err(err)))),
-        }
+) -> impl Stream<Item = Result<Bytes, DownloadError>> + Send + 'static {
+    let request = file_url(api_url, token, path).map(|url| client.get(url).send());
+    once(async move {
+        let response = request?.await?.error_for_status()?;
+        Ok::<_, DownloadError>(response.bytes_stream().map_err(DownloadError::from))
     })
+    .try_flatten()
 }

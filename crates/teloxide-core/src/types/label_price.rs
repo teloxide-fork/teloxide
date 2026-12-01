@@ -18,11 +18,11 @@ pub struct LabeledPrice {
     ///
     /// [currency]: https://core.telegram.org/bots/payments#supported-currencies
     /// [`currencies.json`]: https://core.telegram.org/bots/payments/currencies.json
-    pub amount: u32,
+    pub amount: u64,
 }
 
 impl LabeledPrice {
-    pub fn new<S>(label: S, amount: u32) -> Self
+    pub fn new<S>(label: S, amount: u64) -> Self
     where
         S: Into<String>,
     {
@@ -38,7 +38,7 @@ impl LabeledPrice {
     }
 
     #[must_use]
-    pub fn amount(mut self, val: u32) -> Self {
+    pub fn amount(mut self, val: u64) -> Self {
         self.amount = val;
         self
     }

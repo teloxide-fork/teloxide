@@ -263,7 +263,7 @@ pub struct PollingStream<'a, B: Requester> {
 
     /// Timeout parameter for normal `get_updates()` calls.
     timeout: Option<u32>,
-    /// Allowed updates parameter for the first `get_updates()` call.
+    /// Allowed updates parameter, sent until a `get_updates()` call succeeds.
     allowed_updates: Option<Vec<AllowedUpdate>>,
     /// Offset parameter  for normal `get_updates()` calls.
     offset: i32,
@@ -391,6 +391,8 @@ impl<B: Requester> Stream for PollingStream<'_, B> {
                     return Ready(Some(Err(err)));
                 }
                 Ok(updates) => {
+                    // Telegram retains this setting once the request succeeds.
+                    *this.allowed_updates = None;
                     // Once we got the update the backoff reconnection strategy worked
                     *this.error_count = 0;
 
@@ -461,7 +463,7 @@ impl<B: Requester> Stream for PollingStream<'_, B> {
                 pay.offset = Some(offset);
                 pay.timeout = timeout;
                 pay.limit = limit;
-                pay.allowed_updates = this.allowed_updates.take();
+                pay.allowed_updates.clone_from(this.allowed_updates);
             })
             .send();
         this.in_flight.set(Some(req));
@@ -484,4 +486,51 @@ fn polling_is_send() {
     assert_send(&polling.stop_token());
 
     fn assert_send(_: &impl Send) {}
+}
+
+#[cfg(all(test, feature = "webhooks-axum"))]
+#[tokio::test]
+async fn polling_retries_allowed_updates_until_success() {
+    use axum::{extract::Json, routing::post, Router};
+    use futures::StreamExt;
+    use serde_json::{json, Value};
+    use tokio::{net::TcpListener, sync::mpsc, time::timeout};
+
+    let (tx, mut rx) = mpsc::channel(3);
+    let app = Router::new().route(
+        "/botTOKEN/GetUpdates",
+        post(move |Json(request): Json<Value>| async move {
+            tx.try_send(request).unwrap();
+            let response = match tx.capacity() {
+                2 => json!({"ok": false, "error_code": 400, "description": "Bad Request"}),
+                1 => json!({"ok": true, "result": [{"update_id": 1}]}),
+                0 => json!({"ok": true, "result": [{"update_id": 2}]}),
+                _ => unreachable!(),
+            };
+            Json(response)
+        }),
+    );
+    let socket = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let bot = crate::Bot::new("TOKEN")
+        .set_api_url(format!("http://{}", socket.local_addr().unwrap()).parse().unwrap());
+    let server = tokio::spawn(async move { axum::serve(socket, app).await });
+
+    let mut polling = Polling::builder(bot)
+        .allowed_updates(vec![AllowedUpdate::Message])
+        .backoff_strategy(|_| Duration::ZERO)
+        .build();
+    let stream = polling.as_stream();
+    tokio::pin!(stream);
+    timeout(Duration::from_secs(5), async {
+        assert!(stream.next().await.unwrap().is_err());
+        assert_eq!(stream.next().await.unwrap().unwrap().id.0, 1);
+        assert_eq!(stream.next().await.unwrap().unwrap().id.0, 2);
+    })
+    .await
+    .unwrap();
+
+    assert_eq!(rx.try_recv().unwrap()["allowed_updates"], json!(["message"]));
+    assert_eq!(rx.try_recv().unwrap()["allowed_updates"], json!(["message"]));
+    assert!(rx.try_recv().unwrap().get("allowed_updates").is_none());
+    server.abort();
 }

@@ -2,7 +2,8 @@
 
 use chrono::{DateTime, Utc};
 use derive_more::derive::From;
-use serde::{Deserialize, Serialize};
+use serde::{de::Error as _, Deserialize, Deserializer, Serialize};
+use serde_json::Value;
 use url::Url;
 
 use crate::types::{
@@ -106,7 +107,7 @@ pub struct Message {
 // FIXME: this could be a use-case for serde mixed-tags, some variants need to
 //        untagged (`MessageCommon` as an example), while other need to be
 //        tagged (e.g.: Forum*)
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(untagged)]
 pub enum MessageKind {
@@ -173,6 +174,141 @@ pub enum MessageKind {
     /// An empty, content-less message, that can appear in callback queries
     /// attached to old messages.
     Empty {},
+    /// A message with a content type unknown to this version of the library.
+    #[cfg_attr(test, schemars(skip))]
+    Unknown(Value),
+}
+
+// Select by the presence of the content key, not by whether its value happens
+// to deserialize. This stops malformed known content from falling through to
+// an unrelated (possibly compatibility) variant or to `Unknown`.
+macro_rules! content_variants {
+    ($ty:ident { $($variant:ident => $($key:literal)|+),+ $(,)? }) => {
+        impl $ty {
+            fn content_key(value: &Value) -> Option<&'static str> {
+                [$($($key),+),+].into_iter().find(|key| value.get(key).is_some())
+            }
+
+
+            fn deserialize_content<E: serde::de::Error>(value: Value, otherwise: impl FnOnce(Value) -> Result<Self, E>) -> Result<Self, E> {
+                match Self::content_key(&value) {
+                    $(Some($($key)|+) => {
+                    serde_json::from_value(value).map(Self::$variant)
+                        .map_err(|error| E::custom(format_args!("{}: {error}", stringify!($variant))))
+                    })+
+                    _ => otherwise(value),
+                }
+            }
+        }
+    };
+}
+
+content_variants!(MediaKind {
+    Animation => "animation",
+    Audio => "audio",
+    Contact => "contact",
+    Document => "document",
+    PaidMedia => "paid_media",
+    Game => "game",
+    Venue => "venue",
+    Location => "location",
+    LivePhoto => "live_photo",
+    Photo => "photo",
+    Poll => "poll",
+    Checklist => "checklist",
+    Sticker => "sticker",
+    Story => "story",
+    RichMessage => "rich_message",
+    Widget => "widget",
+    Text => "text",
+    Video => "video",
+    VideoNote => "video_note",
+    Voice => "voice",
+    Migration => "migrate_to_chat_id" | "migrate_from_chat_id",
+});
+
+content_variants!(MessageKind {
+    NewChatMembers => "new_chat_members",
+    LeftChatMember => "left_chat_member",
+    ChatOwnerLeft => "chat_owner_left",
+    ChatOwnerChanged => "chat_owner_changed",
+    NewChatTitle => "new_chat_title",
+    NewChatPhoto => "new_chat_photo",
+    DeleteChatPhoto => "delete_chat_photo",
+    GroupChatCreated => "group_chat_created",
+    SupergroupChatCreated => "supergroup_chat_created",
+    ChannelChatCreated => "channel_chat_created",
+    MessageAutoDeleteTimerChanged => "message_auto_delete_timer_changed",
+    Pinned => "pinned_message",
+    ChatShared => "chat_shared",
+    UsersShared => "users_shared",
+    Invoice => "invoice",
+    SuccessfulPayment => "successful_payment",
+    RefundedPayment => "refunded_payment",
+    ConnectedWebsite => "connected_website",
+    WriteAccessAllowed => "write_access_allowed",
+    PassportData => "passport_data",
+    Dice => "dice",
+    ProximityAlertTriggered => "proximity_alert_triggered",
+    ChatBoostAdded => "boost_added",
+    ChatBackground => "chat_background_set",
+    ChecklistTasksDone => "checklist_tasks_done",
+    ChecklistTasksAdded => "checklist_tasks_added",
+    DirectMessagePriceChanged => "direct_message_price_changed",
+    ForumTopicCreated => "forum_topic_created",
+    ForumTopicEdited => "forum_topic_edited",
+    ForumTopicClosed => "forum_topic_closed",
+    ForumTopicReopened => "forum_topic_reopened",
+    GeneralForumTopicHidden => "general_forum_topic_hidden",
+    GeneralForumTopicUnhidden => "general_forum_topic_unhidden",
+    Giveaway => "giveaway",
+    GiveawayCompleted => "giveaway_completed",
+    GiveawayCreated => "giveaway_created",
+    GiveawayWinners => "giveaway_winners",
+    PaidMessagePriceChanged => "paid_message_price_changed",
+    PaidMessagesWaived => "paid_messages_waived",
+    TonWalletTransfer => "ton_wallet_transfer",
+    SuggestedPostApproved => "suggested_post_approved",
+    SuggestedPostApprovalFailed => "suggested_post_approval_failed",
+    SuggestedPostDeclined => "suggested_post_declined",
+    SuggestedPostPaid => "suggested_post_paid",
+    SuggestedPostRefunded => "suggested_post_refunded",
+    GiftInfo => "gift",
+    GiftUpgradeSent => "gift_upgrade_sent",
+    ManagedBotCreated => "managed_bot_created",
+    CommunityChatAdded => "community_chat_added",
+    CommunityChatRemoved => "community_chat_removed",
+    CommunityChatJoined => "community_chat_joined",
+    PollOptionAdded => "poll_option_added",
+    PollOptionDeleted => "poll_option_deleted",
+    UniqueGiftInfo => "unique_gift",
+    VideoChatScheduled => "video_chat_scheduled",
+    VideoChatStarted => "video_chat_started",
+    VideoChatEnded => "video_chat_ended",
+    VideoChatParticipantsInvited => "video_chat_participants_invited",
+    WebAppData => "web_app_data",
+});
+
+impl<'de> Deserialize<'de> for MediaKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        Self::deserialize_content(Value::deserialize(deserializer)?, |_| {
+            Err(D::Error::custom("missing media content key"))
+        })
+    }
+}
+
+impl<'de> Deserialize<'de> for MessageKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let content = serde_json::Map::deserialize(deserializer)?;
+        if content.is_empty() {
+            return Ok(Self::Empty {});
+        }
+        let value = Value::Object(content);
+        if MediaKind::content_key(&value).is_some() {
+            return serde_json::from_value(value).map(Self::Common).map_err(D::Error::custom);
+        }
+        Self::deserialize_content(value, |value| Ok(Self::Unknown(value)))
+    }
 }
 
 /// Unique identifier of the message effect added to the message
@@ -479,7 +615,7 @@ pub struct MessagePassportData {
     pub passport_data: PassportData,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(untagged)]
 pub enum MediaKind {
@@ -648,11 +784,20 @@ pub struct MediaDocument {
     pub media_group_id: Option<MediaGroupId>,
 }
 
+#[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct MediaPaid {
     /// Message contains paid media; information about the paid media.
     pub paid_media: PaidMediaInfo,
+    /// Caption, if present.
+    pub caption: Option<String>,
+    /// Entities that appear in the caption.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caption_entities: Vec<MessageEntity>,
+    /// Whether to display the caption above the media.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub show_caption_above_media: bool,
 }
 
 #[serde_with::skip_serializing_none]
@@ -1548,7 +1693,9 @@ mod getters {
                     ..
                 })
                 | Common(MessageCommon {
-                    media_kind: MediaKind::Widget(MediaWidget { caption_entities, .. }),
+                    media_kind:
+                        MediaKind::Widget(MediaWidget { caption_entities, .. })
+                        | MediaKind::PaidMedia(MediaPaid { caption_entities, .. }),
                     ..
                 }) => Some(caption_entities),
                 _ => None,
@@ -1569,13 +1716,13 @@ mod getters {
                     | MediaKind::LivePhoto(MediaLivePhoto { show_caption_above_media, .. })
                     | MediaKind::Photo(MediaPhoto { show_caption_above_media, .. })
                     | MediaKind::Video(MediaVideo { show_caption_above_media, .. })
+                    | MediaKind::PaidMedia(MediaPaid { show_caption_above_media, .. })
                     | MediaKind::Widget(MediaWidget { show_caption_above_media, .. }) => {
                         show_caption_above_media
                     }
                     MediaKind::Audio(_)
                     | MediaKind::Contact(_)
                     | MediaKind::Document(_)
-                    | MediaKind::PaidMedia(_)
                     | MediaKind::Game(_)
                     | MediaKind::Venue(_)
                     | MediaKind::Location(_)
@@ -1771,6 +1918,7 @@ mod getters {
                         | MediaKind::LivePhoto(MediaLivePhoto { caption, .. })
                         | MediaKind::Photo(MediaPhoto { caption, .. })
                         | MediaKind::Video(MediaVideo { caption, .. })
+                        | MediaKind::PaidMedia(MediaPaid { caption, .. })
                         | MediaKind::Widget(MediaWidget { caption, .. })
                         | MediaKind::Voice(MediaVoice { caption, .. }),
                     ..
@@ -2442,7 +2590,7 @@ mod getters {
         }
 
         /// Common message (text, image, etc)
-        fn common(&self) -> Option<&MessageCommon> {
+        pub(super) fn common(&self) -> Option<&MessageCommon> {
             match &self.kind {
                 Common(message) => Some(message),
                 _ => None,
@@ -2489,7 +2637,7 @@ impl Message {
         use BareChatId::*;
 
         // Note: `t.me` links use bare chat ids
-        let chat_id = match chat_id.to_bare() {
+        let chat_id = match chat_id.to_bare()? {
             // For private chats (i.e.: DMs) we can't produce "normal" t.me link.
             //
             // There are "tg://openmessage?user_id={0}&message_id={1}" links, which are
@@ -2501,7 +2649,7 @@ impl Message {
             // private group.
             //
             // (public groups are always supergroup which are in turn channels).
-            Group(_) => return None,
+            Group(_) | Monoforum(_) => return None,
             Channel(id) => id,
         };
 
@@ -2651,13 +2799,22 @@ impl Message {
     pub fn mentioned_users(&self) -> impl Iterator<Item = &User> {
         use crate::util::{flatten, mentioned_users_from_entities};
 
-        // Lets just hope we didn't forget something here...
-
         self.from
             .iter()
             .chain(self.receiver_user.iter())
+            .chain(self.sender_business_bot.iter())
+            .chain(self.guest_bot_caller_user.iter())
+            .chain(self.managed_bot_created().map(|created| &created.bot))
+            .chain(self.common().and_then(|m| m.external_reply.as_ref()).and_then(|reply| {
+                match &reply.origin {
+                    MessageOrigin::User { sender_user, .. } => Some(sender_user),
+                    _ => None,
+                }
+            }))
+            .chain(flatten(
+                self.quote().map(|quote| mentioned_users_from_entities(&quote.entities)),
+            ))
             .chain(self.via_bot.as_ref())
-            .chain(flatten(self.reply_to_message().map(Self::mentioned_users_rec)))
             .chain(flatten(self.new_chat_members()))
             .chain(self.left_chat_member())
             .chain(self.chat_owner_left().and_then(|c| c.new_owner.as_ref()))
@@ -2668,8 +2825,52 @@ impl Message {
             .chain(flatten(self.entities().map(mentioned_users_from_entities)))
             .chain(flatten(self.caption_entities().map(mentioned_users_from_entities)))
             .chain(flatten(self.poll().map(Poll::mentioned_users)))
+            .chain(flatten(self.giveaway_winners().map(|result| &result.winners)))
+            .chain(self.related_messages().flat_map(Self::mentioned_users_rec))
+            .chain(flatten(self.checklist().map(Checklist::mentioned_users)))
+            .chain(
+                self.checklist_tasks_added()
+                    .into_iter()
+                    .flat_map(|c| c.tasks.iter())
+                    .flat_map(crate::types::ChecklistTask::mentioned_users),
+            )
+            .chain(
+                [
+                    self.poll_option_added().and_then(|p| p.option_text_entities.as_deref()),
+                    self.poll_option_deleted().and_then(|p| p.option_text_entities.as_deref()),
+                    self.gift_info().and_then(|gift| gift.entities.as_deref()),
+                    self.gift_upgrade_sent().and_then(|gift| gift.entities.as_deref()),
+                    self.unique_gift_info().and_then(|gift| gift.entities.as_deref()),
+                ]
+                .into_iter()
+                .flatten()
+                .flat_map(mentioned_users_from_entities),
+            )
             .chain(flatten(self.proximity_alert_triggered().map(|a| [&a.traveler, &a.watcher])))
             .chain(flatten(self.video_chat_participants_invited().map(|i| &i.users)))
+    }
+
+    fn related_messages(&self) -> impl Iterator<Item = &Message> {
+        [
+            self.reply_to_message(),
+            self.pinned_message().and_then(MaybeInaccessibleMessage::regular_message),
+            self.giveaway_completed().and_then(|g| g.giveaway_message.as_deref()),
+            self.checklist_tasks_done().and_then(|c| c.checklist_message.as_deref()),
+            self.checklist_tasks_added().and_then(|c| c.checklist_message.as_deref()),
+            self.poll_option_added()
+                .and_then(|p| p.poll_message.as_ref())
+                .and_then(MaybeInaccessibleMessage::regular_message),
+            self.poll_option_deleted()
+                .and_then(|p| p.poll_message.as_ref())
+                .and_then(MaybeInaccessibleMessage::regular_message),
+            self.suggested_post_approved().and_then(|p| p.suggested_post_message.as_deref()),
+            self.suggested_post_approval_failed().and_then(|p| p.suggested_post_message.as_deref()),
+            self.suggested_post_declined().and_then(|p| p.suggested_post_message.as_deref()),
+            self.suggested_post_paid().and_then(|p| p.suggested_post_message.as_deref()),
+            self.suggested_post_refunded().and_then(|p| p.suggested_post_message.as_deref()),
+        ]
+        .into_iter()
+        .flatten()
     }
 
     /// `Message::mentioned_users` is recursive (due to replies), as such we
@@ -4125,3 +4326,7 @@ mod tests {
         assert_eq!(common.external_reply.as_ref().unwrap().kind, None);
     }
 }
+
+#[cfg(test)]
+#[path = "wire_regression_tests.rs"]
+mod wire_regression_tests;

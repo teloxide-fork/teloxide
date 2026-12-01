@@ -28,13 +28,14 @@ pub(crate) enum BareChatId {
     Group(u64),
     /// Note: supergroups are considered channels.
     Channel(u64),
+    Monoforum(u64),
 }
 
 impl ChatId {
     /// Returns `true` if this is an id of a user.
     #[must_use]
     pub fn is_user(self) -> bool {
-        matches!(self.to_bare(), BareChatId::User(_))
+        matches!(self.to_bare(), Some(BareChatId::User(_)))
     }
 
     /// Returns `true` if this is an id of a group.
@@ -42,37 +43,40 @@ impl ChatId {
     /// Note: supergroup is **not** considered a group.
     #[must_use]
     pub fn is_group(self) -> bool {
-        matches!(self.to_bare(), BareChatId::Group(_))
+        matches!(self.to_bare(), Some(BareChatId::Group(_)))
     }
 
-    /// Returns `true` if this is an id of a channel.
+    /// Returns `true` if this is an id of a channel, supergroup, or monoforum.
     #[must_use]
     pub fn is_channel_or_supergroup(self) -> bool {
-        matches!(self.to_bare(), BareChatId::Channel(_))
+        matches!(self.to_bare(), Some(BareChatId::Channel(_) | BareChatId::Monoforum(_)))
     }
 
     /// Returns user id, if this is an id of a user.
     #[must_use]
     pub fn as_user(self) -> Option<UserId> {
         match self.to_bare() {
-            BareChatId::User(u) => Some(u),
-            BareChatId::Group(_) | BareChatId::Channel(_) => None,
+            Some(BareChatId::User(u)) => Some(u),
+            _ => None,
         }
     }
 
     /// Converts this id to "bare" MTProto peer id.
     ///
     /// See [`BareChatId`] for more.
-    pub(crate) fn to_bare(self) -> BareChatId {
+    pub(crate) fn to_bare(self) -> Option<BareChatId> {
         use BareChatId::*;
 
         match self.0 {
-            id @ MIN_MARKED_CHAT_ID..=MAX_MARKED_CHAT_ID => Group(-id as _),
+            id @ MIN_MARKED_CHAT_ID..=MAX_MARKED_CHAT_ID => Some(Group(-id as _)),
             id @ MIN_MARKED_CHANNEL_ID..=MAX_MARKED_CHANNEL_ID => {
-                Channel((MAX_MARKED_CHANNEL_ID - id) as _)
+                Some(Channel((CHANNEL_ID_OFFSET - id) as _))
             }
-            id @ MIN_USER_ID..=MAX_USER_ID => User(UserId(id as _)),
-            id => panic!("malformed chat id: {id}"),
+            id @ MIN_MARKED_MONOFORUM_ID..=MAX_MARKED_MONOFORUM_ID => {
+                Some(Monoforum((CHANNEL_ID_OFFSET - id) as _))
+            }
+            id @ MIN_USER_ID..=MAX_USER_ID => Some(User(UserId(id as _))),
+            _ => None,
         }
     }
 }
@@ -98,17 +102,21 @@ impl BareChatId {
         match self {
             User(UserId(id)) => ChatId(id as _),
             Group(id) => ChatId(-(id as i64)),
-            Channel(id) => ChatId(MAX_MARKED_CHANNEL_ID - (id as i64)),
+            Channel(id) => ChatId(CHANNEL_ID_OFFSET - (id as i64)),
+            Monoforum(id) => ChatId(CHANNEL_ID_OFFSET - (id as i64)),
         }
     }
 }
 
 // https://github.com/mtcute/mtcute/blob/6933ecc3f82dd2e9100f52b0afec128af564713b/packages/core/src/utils/peer-utils.ts#L4
+const MIN_MARKED_MONOFORUM_ID: i64 = -4_000_000_000_000;
+const MAX_MARKED_MONOFORUM_ID: i64 = -2_002_147_483_649;
 const MIN_MARKED_CHANNEL_ID: i64 = -1997852516352;
-const MAX_MARKED_CHANNEL_ID: i64 = -1000000000000;
-const MIN_MARKED_CHAT_ID: i64 = MAX_MARKED_CHANNEL_ID + 1;
-const MAX_MARKED_CHAT_ID: i64 = MIN_USER_ID - 1;
-pub(crate) const MIN_USER_ID: i64 = 0;
+const CHANNEL_ID_OFFSET: i64 = -1_000_000_000_000;
+const MAX_MARKED_CHANNEL_ID: i64 = CHANNEL_ID_OFFSET - 1;
+const MIN_MARKED_CHAT_ID: i64 = CHANNEL_ID_OFFSET + 1;
+const MAX_MARKED_CHAT_ID: i64 = -1;
+pub(crate) const MIN_USER_ID: i64 = 1;
 pub(crate) const MAX_USER_ID: i64 = (1 << 40) - 1;
 
 #[cfg(test)]
@@ -134,7 +142,7 @@ mod tests {
 
     #[test]
     fn chonky_user_id_to_bare() {
-        assert!(matches!(ChatId(5298363099).to_bare(), BareChatId::User(UserId(5298363099))));
+        assert!(matches!(ChatId(5298363099).to_bare(), Some(BareChatId::User(UserId(5298363099)))));
     }
 
     #[test]
@@ -142,9 +150,9 @@ mod tests {
         fn assert_identity(x: u64) {
             use BareChatId::*;
 
-            assert_eq!(User(UserId(x)), User(UserId(x)).to_bot_api().to_bare());
-            assert_eq!(Group(x), Group(x).to_bot_api().to_bare());
-            assert_eq!(Channel(x), Channel(x).to_bot_api().to_bare());
+            assert_eq!(Some(User(UserId(x))), User(UserId(x)).to_bot_api().to_bare());
+            assert_eq!(Some(Group(x)), Group(x).to_bot_api().to_bare());
+            assert_eq!(Some(Channel(x)), Channel(x).to_bot_api().to_bare());
         }
 
         // Somewhat random numbers
@@ -153,6 +161,25 @@ mod tests {
 
         // rust 2021 when :(
         ids.iter().copied().for_each(assert_identity);
+    }
+
+    #[test]
+    fn classification_handles_invalid_and_monoforum_boundaries() {
+        for id in
+            [i64::MIN, -4_000_000_000_001, -2_002_147_483_648, -1_000_000_000_000, 0, i64::MAX]
+        {
+            let id = ChatId(id);
+            assert_eq!(id.to_bare(), None);
+            assert!(!id.is_channel_or_supergroup() && !id.is_group() && !id.is_user());
+        }
+        for (id, bare) in
+            [(-4_000_000_000_000, 3_000_000_000_000), (-2_002_147_483_649, 1_002_147_483_649)]
+        {
+            let id = ChatId(id);
+            assert!(id.is_channel_or_supergroup());
+            assert_eq!(id.to_bare(), Some(BareChatId::Monoforum(bare)));
+            assert_eq!(BareChatId::Monoforum(bare).to_bot_api(), id);
+        }
     }
 
     #[test]

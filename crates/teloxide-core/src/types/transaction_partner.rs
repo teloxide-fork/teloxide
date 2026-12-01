@@ -202,7 +202,7 @@ pub struct AffiliateInfo {
 
     /// Integer amount of Telegram Stars received by the affiliate from the
     /// transaction, rounded to 0
-    amount: i32, // Can be negative for refunds
+    amount: i64, // Can be negative for refunds
 
     /// The number of 1/1000000000 shares of Telegram Stars received by the
     /// affiliate

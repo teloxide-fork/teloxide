@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+use serde::{ser::SerializeMap, Deserialize, Serialize, Serializer};
 
 use crate::types::{Chat, User};
 
@@ -8,11 +8,28 @@ use crate::types::{Chat, User};
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(untagged)]
 pub enum MaybeAnonymousUser {
-    User(User),
     Chat(Chat),
+    User(User),
 }
 
 impl MaybeAnonymousUser {
+    pub(super) fn from_wire(user: Option<User>, chat: Option<Chat>) -> Option<Self> {
+        chat.map(Self::Chat).or_else(|| user.map(Self::User))
+    }
+
+    pub(super) fn serialize_wire<S: Serializer>(
+        &self,
+        chat_key: &'static str,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        let mut map = serializer.serialize_map(Some(1))?;
+        match self {
+            Self::User(user) => map.serialize_entry("user", user)?,
+            Self::Chat(chat) => map.serialize_entry(chat_key, chat)?,
+        }
+        map.end()
+    }
+
     pub fn is_user(&self) -> bool {
         self.user().is_some()
     }

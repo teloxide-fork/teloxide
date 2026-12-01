@@ -5,6 +5,7 @@ use serde::Serialize;
 use crate::types::{GiftId, MessageEntity, ParseMode, Recipient, True};
 
 impl_payload! {
+    @[tg_method = "SendGift"]
     /// Sends a gift to the given channel chat. The gift can't be converted to Telegram Stars by the receiver. Returns True on success.
     ///
     /// See also: [`SendGift`](crate::payloads::SendGift)

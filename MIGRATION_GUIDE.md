@@ -1,6 +1,58 @@
 This document describes breaking changes of `teloxide` crate, as well as the ways to update code.
 Note that the list of required changes is not fully exhaustive and it may lack something in rare cases.
 
+## 0.19 -> 0.20
+
+### General
+
+- [**BC**] Update your Rust toolchain to 1.94 or newer.
+- [**BC**] Since `teloxide-fork` 0.19.1, dispatcher types come from `dptree-fork`, not upstream `dptree`. Use `teloxide::dptree`, or change your direct dependency to `dptree = { package = "dptree-fork", version = "0.8" }`. Imports can still use the name `dptree`.
+- [**BC**] `dptree-fork` 0.8 checks handler trees more strictly: a dependency produced inside one `branch` (or only on some paths) no longer satisfies later siblings, and branches that can never run are rejected when the tree is built. Provide such dependencies before branching. Replace `DependencyMap` equality with `same_types()`.
+- [**BC**] SQLite and PostgreSQL dialogue storages now use SQLx 0.9. If your code uses SQLx types exposed by storage errors or shares its bundled SQLite dependency, update your dependencies to match. Storage features only enable their own database backend: enable a feature for each backend you use.
+
+### Dispatcher
+
+The dispatcher now limits the total number of queued and running updates, including updates without a distribution key. The limit defaults to `worker_queue_size`. Set `DispatcherBuilder::max_pending_updates(n)` to tune this bound independently of each worker queue. Handlers must not rely on more than `n` later updates starting while they are still running.
+
+### Webhooks
+
+- `axum_no_setup` no longer accepts an unset secret by default. Supply the same token to `Options::secret_token` that you used when registering with Telegram (or call `get_or_gen_secret_token` before manual registration). Only use `Options::without_secret_token_check()` if requests are authenticated upstream. [**BC**]
+- `webhooks::axum` now returns `AxumWebhookError<R::Err>`. Handle `Bind(std::io::Error)` and `SetWebhook(R::Err)`, or propagate the wrapper. `axum_to_router` still reports only the requester error. [**BC**]
+- With `webhooks-axum` enabled, replace `Options` struct literals with `Options::new(address, url)` followed by builders or public field assignments. Without that feature, literals must set the new `allowed_updates` and `queue_capacity` fields; using `Options::new` works in both cases. [**BC**]
+
+### Dialogues and storages
+
+- [**BC**] Dialogue storage CRUD methods now take `DialogueKey`. For ordinary chats, pass `chat_id.into()`; for business chats use `DialogueKey::business(chat_id, business_connection_id)`. `Dialogue::new(storage, chat_id)` still works for ordinary chats. Use `Dialogue::key()` for the full key in handlers. Custom `GetChatId` implementations may override `dialogue_key()` to supply the business scope. Callbacks on inaccessible messages no longer enter dialogues because Telegram does not provide enough information to determine the correct scope.
+- [**BC**] Custom `Storage` implementations must provide `get_or_insert_dialogue` using insert-if-absent (or another atomic read/initialize operation) and return the resulting state. Only opt into replacing deserialization failures when requested and when the unreadable value has not changed. Other read errors no longer reset the dialogue in `TELOXIDE_DIALOGUE_BEHAVIOUR=default` mode.
+- [**BC**] Import `dispatching::dialogue::StorageKeys` for `store.keys()`, now returning full `DialogueKey` values with a backend-only error. Custom storages can implement this separate optional trait. Enumerate on the concrete storage (or on `TraceStorage`) before erasing its type with `Storage::erase()`, which now requires the dialogue state to be `'static`.
+- [**BC**] SQLite and PostgreSQL automatically migrate the legacy `teloxide_dialogues` table on open, keeping existing rows under the ordinary-chat key. The PostgreSQL role must be able to alter that table. Stop older bot versions before migrating because they cannot use the new schema. Redis leaves numeric ordinary-chat keys untouched and uses `teloxide:dialogue:business:<chat_id>:<connection_id>` for business dialogues; reserve that namespace. Legacy state previously shared by ordinary and business chats cannot be automatically attributed to a specific connection; if you know the owner, copy it to the corresponding business key before serving business updates.
+- [**BC**] `iter_star_transactions()` yields `Result<StarTransaction, Requester::Err>`. Use `TryStreamExt` (e.g. `try_collect`), or handle each yielded error explicitly. The stream ends after its first request error or an empty page.
+
+### Other teloxide changes
+
+- Handle the new `AllowedUpdate::Subscription` variant in exhaustive matches [**BC**]. Use `Update::filter_subscription()` to handle `BotSubscriptionUpdated` events.
+- Tracing wrappers preserve the wrapped handler's dependency signature. Supply the handler's and the span function's required dependencies when constructing the dispatcher [**BC**].
+- `Renderer::as_html()` and `Renderer::as_markdown()` escape literal text even without formatting entities. Pass raw text and avoid escaping the returned markup again [**BC**].
+- Derived `BotCommands::bot_commands()` now returns unprefixed names and omits names Telegram cannot register. Descriptions are trimmed and capped at 256 characters; missing or shorter-than-three-character descriptions fall back to the command name (or `Run NAME` for short names). Use the existing prefix for custom parsing; Telegram's menu still sends `/` commands [**BC**].
+
+### teloxide-core
+
+- [**BC**] `set_my_profile_photo` and `set_business_account_profile_photo` return `MultipartRequest`, not `JsonRequest`.
+- [**BC**] Pass `ChatId` to `set_game_score` and use `Seconds::from_seconds(value)` with the `send_poll` `open_period` setter. Widen typed invoice tips and Telegram-Star amounts in affected requests to `u64`.
+- [**BC**] Both `Bot::download_file_stream` and `net::download_file_stream` now yield `DownloadError` rather than raw reqwest errors. Use `DownloadError::Network` or `DownloadError::Io` when matching errors. The lower-level helper accepts only relative Telegram file paths; `Bot` reads local absolute paths for loopback API servers.
+- [**BC**] Match malformed responses with `RequestError::InvalidJson(error)` and use `error.raw_preview()` only when it is safe to inspect the response. Do not rely on `Display` or `Debug` to print it.
+- [**BC**] `Throttle::limits().await` and `Throttle::set_limits(...).await` now return a `Result`. Handle `RequestError::ThrottleWorkerStopped` and `ThrottleQueueFull` when sending throttled requests. Custom requester error types used with `Throttle` must support `From<RequestError>`.
+- [**BC**] `ChatId(0)` is no longer classified as a user and `UserId::MIN` is now 1. Use `Option` rather than a zero ID to represent a missing user.
+- [**BC**] The requester passed to `.erase()` or `ErasedRequester::new()` must now be `Send + Sync`. The erased requester can be shared between threads; its individual erased requests are still local.
+
+- [**BC**] Construct `TopicId` with an `i64`. Payment amounts and invoice prices/tips use `u64`; signed `StarAmount::amount` uses `i64`.
+- [**BC**] `FileMeta::size` and `LivePhoto::file_size` are `Option<u64>`; check for `None` instead of comparing against `u32::MAX`.
+- [**BC**] Match `EncryptedPassportElementKind::TemporaryRegistration` and handle `Option<PassportFile>` when reading a document's selfie. Stored JSON must include the Bot API `type` discriminator.
+- [**BC**] Add a `MessageKind::Unknown(value)` arm to exhaustive matches. Malformed known message content now fails to deserialize rather than looking empty. When constructing `MediaPaid`, supply its caption fields (`None`, `vec![]`, and `false` if unused).
+- [**BC**] `InputPollOption` now implements `PartialEq`, not `Eq` or `Hash`. Use a separate stable key when storing options in a hash collection.
+- [**BC**] Match `InlineKeyboardButtonKind::Unknown(value)` and `UniqueGiftOrigin::Unknown(name)` to access their preserved payloads.
+- [**BC**] Read `active_usernames` directly from `ChatFullInfo` instead of the supergroup variant.
+
 ## 0.18 -> 0.19
 
 ### teloxide

@@ -9,10 +9,9 @@ use std::{
 use futures::future::BoxFuture;
 use serde::{de::DeserializeOwned, Serialize};
 use sqlx::postgres::{PgPool, PgPoolOptions};
-use teloxide_core::types::ChatId;
 use thiserror::Error;
 
-use super::{serializer::Serializer, Storage, StorageKeysError};
+use super::{from_sql_key, initialize, sql_key, DialogueKey, Serializer, Storage, StorageKeys};
 
 /// An error returned from [`PostgresStorage`].
 #[derive(Debug, Error)]
@@ -60,31 +59,30 @@ impl<S> PostgresStorage<S> {
     ) -> Result<Arc<Self>, PostgresStorageError<Infallible>> {
         let pool =
             PgPoolOptions::new().max_connections(max_connections).connect(database_url).await?;
+        let mut tx = pool.begin().await?;
+        // Serialize schema creation/migration across concurrent opens.
+        sqlx::query("SELECT pg_advisory_xact_lock(1598376190, 1)").execute(&mut *tx).await?;
         sqlx::query(include_str!("postgres_storage/queries/create_teloxide_dialogues.sql"))
-            .execute(&pool)
+            .execute(&mut *tx)
             .await?;
+        let scoped: bool = sqlx::query_scalar(
+            "SELECT EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid = \
+             'teloxide_dialogues'::regclass AND attname = 'business_scope' AND NOT attisdropped)",
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if !scoped {
+            sqlx::query(
+                "ALTER TABLE teloxide_dialogues ADD COLUMN business_scope TEXT NOT NULL DEFAULT \
+                 '', DROP CONSTRAINT teloxide_dialogues_pkey, ADD PRIMARY KEY (chat_id, \
+                 business_scope)",
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        tx.commit().await?;
 
         Ok(Arc::new(Self { pool, serializer }))
-    }
-
-    async fn get_dialogue(
-        self: Arc<Self>,
-        ChatId(chat_id): ChatId,
-    ) -> Result<Option<Vec<u8>>, sqlx::Error> {
-        #[derive(sqlx::FromRow)]
-        struct DialogueDbRow {
-            dialogue: Vec<u8>,
-        }
-
-        let bytes = sqlx::query_as::<_, DialogueDbRow>(include_str!(
-            "postgres_storage/queries/get_dialogue.sql"
-        ))
-        .bind(chat_id)
-        .fetch_optional(&self.pool)
-        .await?
-        .map(|r| r.dialogue);
-
-        Ok(bytes)
     }
 }
 
@@ -101,15 +99,17 @@ where
 
     fn remove_dialogue(
         self: Arc<Self>,
-        ChatId(chat_id): ChatId,
+        key: DialogueKey,
     ) -> BoxFuture<'static, Result<(), Self::Error>>
     where
         D: Send + 'static,
     {
         Box::pin(async move {
+            let (chat_id, scope) = sql_key(key);
             let deleted_rows_count =
                 sqlx::query(include_str!("postgres_storage/queries/remove_dialogue.sql"))
                     .bind(chat_id)
+                    .bind(scope)
                     .execute(&self.pool)
                     .await?
                     .rows_affected();
@@ -124,17 +124,19 @@ where
 
     fn update_dialogue(
         self: Arc<Self>,
-        ChatId(chat_id): ChatId,
+        key: DialogueKey,
         dialogue: D,
     ) -> BoxFuture<'static, Result<(), Self::Error>>
     where
         D: Send + 'static,
     {
         Box::pin(async move {
+            let (chat_id, scope) = sql_key(key);
             let d =
                 self.serializer.serialize(&dialogue).map_err(PostgresStorageError::SerdeError)?;
             sqlx::query(include_str!("postgres_storage/queries/update_dialogue.sql"))
                 .bind(chat_id)
+                .bind(scope)
                 .bind(d)
                 .execute(&self.pool)
                 .await?;
@@ -144,26 +146,91 @@ where
 
     fn get_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
     ) -> BoxFuture<'static, Result<Option<D>, Self::Error>> {
         Box::pin(async move {
-            self.clone()
-                .get_dialogue(chat_id)
+            let (chat_id, scope) = sql_key(key);
+            read(&self.pool, chat_id, &scope)
                 .await?
                 .map(|d| self.serializer.deserialize(&d).map_err(PostgresStorageError::SerdeError))
                 .transpose()
         })
     }
 
-    fn keys(
+    fn get_or_insert_dialogue(
         self: Arc<Self>,
-    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        key: DialogueKey,
+        default: fn() -> D,
+        reset_incompatible: bool,
+    ) -> BoxFuture<'static, Result<D, Self::Error>> {
         Box::pin(async move {
-            let ids = sqlx::query_scalar(include_str!("postgres_storage/queries/keys.sql"))
-                .fetch_all(&self.pool)
-                .await
-                .map_err(|err| StorageKeysError::Backend(PostgresStorageError::from(err)))?;
-            Ok(ids.into_iter().map(ChatId).collect())
+            let (chat_id, scope) = sql_key(key);
+            let scope = scope.as_str();
+            let pool = &self.pool;
+            initialize(
+                &self.serializer,
+                PostgresStorageError::SerdeError,
+                default,
+                reset_incompatible,
+                || async { Ok(read(pool, chat_id, scope).await?) },
+                |expected, bytes| async move {
+                    Ok(compare_exchange(pool, chat_id, scope, expected, bytes).await?)
+                },
+            )
+            .await
         })
     }
+}
+
+impl<S: Send + Sync + 'static> StorageKeys for PostgresStorage<S> {
+    type Error = sqlx::Error;
+
+    fn keys(self: Arc<Self>) -> BoxFuture<'static, Result<HashSet<DialogueKey>, Self::Error>> {
+        Box::pin(async move {
+            let keys = sqlx::query_as(include_str!("postgres_storage/queries/keys.sql"))
+                .fetch_all(&self.pool)
+                .await?;
+            Ok(keys.into_iter().map(from_sql_key).collect())
+        })
+    }
+}
+
+async fn read(pool: &PgPool, chat_id: i64, scope: &str) -> Result<Option<Vec<u8>>, sqlx::Error> {
+    sqlx::query_scalar(include_str!("postgres_storage/queries/get_dialogue.sql"))
+        .bind(chat_id)
+        .bind(scope)
+        .fetch_optional(pool)
+        .await
+}
+
+async fn compare_exchange(
+    pool: &PgPool,
+    chat_id: i64,
+    scope: &str,
+    expected: Option<Vec<u8>>,
+    bytes: Vec<u8>,
+) -> Result<bool, sqlx::Error> {
+    let result = if let Some(expected) = expected {
+        sqlx::query(
+            "UPDATE teloxide_dialogues SET dialogue = $1 WHERE chat_id = $2 AND business_scope = \
+             $3 AND dialogue = $4",
+        )
+        .bind(bytes)
+        .bind(chat_id)
+        .bind(scope)
+        .bind(expected)
+        .execute(pool)
+        .await?
+    } else {
+        sqlx::query(
+            "INSERT INTO teloxide_dialogues (chat_id, business_scope, dialogue) VALUES ($1, $2, \
+             $3) ON CONFLICT (chat_id, business_scope) DO NOTHING",
+        )
+        .bind(chat_id)
+        .bind(scope)
+        .bind(bytes)
+        .execute(pool)
+        .await?
+    };
+    Ok(result.rows_affected() == 1)
 }

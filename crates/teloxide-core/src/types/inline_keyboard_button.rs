@@ -121,7 +121,7 @@ pub enum InlineKeyboardButtonKind {
     Pay(True),
     /// A button action unknown to this version of the library.
     #[cfg_attr(test, schemars(skip))]
-    Unknown,
+    Unknown(serde_json::Value),
 }
 
 #[derive(Serialize)]
@@ -145,8 +145,6 @@ impl Serialize for InlineKeyboardButtonKind {
     where
         S: serde::Serializer,
     {
-        use serde::ser::SerializeMap;
-
         let known = match self {
             Self::Url(v) => KnownInlineKeyboardButtonKindRef::Url(v),
             Self::LoginUrl(v) => KnownInlineKeyboardButtonKindRef::LoginUrl(v),
@@ -163,7 +161,7 @@ impl Serialize for InlineKeyboardButtonKind {
             Self::CallbackGame(v) => KnownInlineKeyboardButtonKindRef::CallbackGame(v),
             Self::Pay(v) => KnownInlineKeyboardButtonKindRef::Pay(v),
             Self::Disabled(v) => KnownInlineKeyboardButtonKindRef::Disabled(v),
-            Self::Unknown => return serializer.serialize_map(Some(0))?.end(),
+            Self::Unknown(value) => return value.serialize(serializer),
         };
 
         known.serialize(serializer)
@@ -190,6 +188,7 @@ impl<'de> Deserialize<'de> for InlineKeyboardButtonKind {
             {
                 use InlineKeyboardButtonKind::*;
                 let mut action = None;
+                let mut unknown = serde_json::Map::new();
                 while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
                     let next = match key.as_ref() {
                         "disabled" => map.next_value::<Option<_>>()?.map(Disabled),
@@ -210,7 +209,7 @@ impl<'de> Deserialize<'de> for InlineKeyboardButtonKind {
                         "callback_game" => map.next_value::<Option<_>>()?.map(CallbackGame),
                         "pay" => map.next_value::<Option<_>>()?.map(Pay),
                         _ => {
-                            map.next_value::<serde::de::IgnoredAny>()?;
+                            unknown.insert(key.into_owned(), map.next_value()?);
                             None
                         }
                     };
@@ -222,7 +221,7 @@ impl<'de> Deserialize<'de> for InlineKeyboardButtonKind {
                         }
                     }
                 }
-                Ok(action.unwrap_or(Unknown))
+                Ok(action.unwrap_or_else(|| Unknown(unknown.into())))
             }
         }
 
@@ -390,13 +389,16 @@ mod tests {
 
     #[test]
     fn unknown_button_can_be_saved_and_read_again() {
-        let value = serde_json::json!({"text":"Future", "future_action":{}, "style":"future"});
+        let value =
+            serde_json::json!({"text":"Future", "future_action":{"arg":42}, "style":"future"});
         let btn: InlineKeyboardButton = serde_json::from_value(value).unwrap();
-        assert_eq!(btn.kind, InlineKeyboardButtonKind::Unknown);
+        let kind =
+            InlineKeyboardButtonKind::Unknown(serde_json::json!({"future_action":{"arg":42}}));
+        assert_eq!(btn.kind, kind);
         assert_eq!(btn.style, Some(ButtonStyle::Unknown));
         let stored = serde_json::to_value(btn).unwrap();
-        assert_eq!(stored, serde_json::json!({"text":"Future"}));
+        assert_eq!(stored, serde_json::json!({"text":"Future","future_action":{"arg":42}}));
         let restored: InlineKeyboardButton = serde_json::from_value(stored).unwrap();
-        assert_eq!(restored.kind, InlineKeyboardButtonKind::Unknown);
+        assert_eq!(restored.kind, kind);
     }
 }

@@ -1,1 +1,1 @@
-SELECT chat_id FROM teloxide_dialogues
+SELECT chat_id, business_scope FROM teloxide_dialogues

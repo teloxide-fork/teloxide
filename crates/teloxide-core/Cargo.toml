@@ -24,8 +24,8 @@ name = "teloxide_core"
 
 default = ["native-tls"]
 
-rustls = ["reqwest/rustls"]
-rustls-native-roots = ["reqwest/rustls"]
+rustls = ["reqwest/rustls", "dep:rustls"]
+rustls-native-roots = ["rustls"]
 native-tls = ["reqwest/native-tls"]
 
 # Features which require nightly compiler.
@@ -35,7 +35,7 @@ native-tls = ["reqwest/native-tls"]
 nightly = []
 
 # Throttling bot adaptor
-throttle = ["vecrem"]
+throttle = ["tokio/macros"]
 
 # Trace bot adaptor
 trace_adaptor = []
@@ -53,7 +53,7 @@ full = ["throttle", "trace_adaptor", "erased", "cache_me"]
 [dependencies]
 schemars = { version = "1.0.4", features = ["chrono04", "url2"]}
 futures = "0.3.5"
-tokio = { version = "1.39", features = ["fs", "io-util"] }
+tokio = { version = "1.53.3", features = ["fs", "io-util"] }
 tokio-util = { version = "0.7.0", features = ["codec"] }
 pin-project = "1.0.12"
 bytes = "1.0.0"
@@ -62,7 +62,9 @@ reqwest = { version = "0.13.3", features = [
     "stream",
     "multipart",
 ], default-features = false }
-url = { version = "2", features = ["serde"] }
+# Keep the shared rustls version at or above the security fix for downstream lockfiles too.
+rustls = { version = "0.23.46", optional = true, default-features = false }
+url = { version = "2.5.9", features = ["serde"] }
 log = "0.4"
 
 serde = { version = "1.0.114", features = ["derive"] }
@@ -84,12 +86,10 @@ either = "1.6.1"
 bitflags = "2"
 rgb = "0.8.48"
 
-vecrem = { version = "0.1", optional = true }
-
 
 [dev-dependencies]
 pretty_env_logger = "0.5"
-tokio = { version = "1.39.0", features = [
+tokio = { version = "1.53.3", features = [
     "fs",
     "macros",
     "macros",

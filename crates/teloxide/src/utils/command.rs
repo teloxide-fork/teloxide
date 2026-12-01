@@ -259,6 +259,14 @@ pub trait BotCommands: Sized {
     /// Returns a vector of [`BotCommand`] that can be used with
     /// [`set_my_commands`].
     ///
+    /// The derived implementation uses unprefixed names, omits hidden commands
+    /// and names outside `[a-z0-9_]{1,32}`, and does not register aliases.
+    /// Descriptions are trimmed and limited to 256 characters. If a description
+    /// has fewer than three characters, it uses the command name (or `Run NAME`
+    /// for names shorter than three characters). This does not affect parsing
+    /// or [`descriptions`](Self::descriptions). Telegram's command menu
+    /// sends commands with `/`, regardless of any custom parsing prefix.
+    ///
     /// [`BotCommand`]: crate::types::BotCommand
     /// [`set_my_commands`]: crate::requests::Requester::set_my_commands
     fn bot_commands() -> Vec<BotCommand>;
@@ -535,6 +543,44 @@ impl Display for CommandDescriptions<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "macros")]
+    #[test]
+    fn derived_registration_uses_bot_api_names_and_descriptions() {
+        use crate as teloxide;
+
+        #[derive(BotCommands, Debug, PartialEq)]
+        #[command(rename_rule = "lowercase")]
+        enum Command {
+            #[command(prefix = "!", description = "  Start here  ", alias = "s")]
+            Start,
+            Help,
+            #[command(description = " ")]
+            A,
+            #[command(rename = "_1")]
+            Numeric,
+            #[command(hide)]
+            Hidden,
+            #[command(rename = "Not-Valid")]
+            Custom,
+            #[command(rename = "")]
+            Empty,
+            #[command(rename = "abcdefghijklmnopqrstuvwxyz0123456")]
+            Oversize,
+        }
+
+        assert_eq!(
+            Command::bot_commands(),
+            [
+                BotCommand::new("start", "Start here"),
+                BotCommand::new("help", "help"),
+                BotCommand::new("a", "Run a"),
+                BotCommand::new("_1", "Run _1"),
+            ]
+        );
+        assert_eq!(Command::parse("!start", "").unwrap(), Command::Start);
+        assert_eq!(Command::parse("/Not-Valid", "").unwrap(), Command::Custom);
+    }
 
     #[test]
     fn parse_command_with_args_() {

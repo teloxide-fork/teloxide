@@ -208,8 +208,8 @@ mod tests {
             bot.send_message("test").chat_id(ChatId(1234)).disable_link_preview(true);
 
         assert_eq!(
-            real_link_req.payload_ref().payload_ref().reply_parameters,
-            sugar_link_req.payload_ref().payload_ref().reply_parameters
+            real_link_req.payload_ref().payload_ref().link_preview_options,
+            sugar_link_req.payload_ref().payload_ref().link_preview_options
         )
     }
 }

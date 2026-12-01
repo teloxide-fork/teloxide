@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Changed
+
+- [**BC**] The minimum supported Rust version is now 1.94.
+- [**BC**] Profile-photo uploads now return `MultipartRequest`; both static and animated photos upload their attachments.
+- [**BC**] `SetGameScore` takes a `ChatId`, `SendPoll::open_period` uses `Seconds`, and invoice tips and affected star amounts use `u64`.
+- [**BC**] Both download-stream APIs return `DownloadError`. Bot downloads support local absolute paths in both streaming and writer APIs.
+- [**BC**] `RequestError::InvalidJson` now contains an `InvalidJson` value with a truncated `raw_preview()` accessor. The response body is omitted from logs and the error chain.
+- [**BC**] Throttle limits accessors return `Result`; the worker reports shutdown and rejects saturated queues instead of bypassing throttling or indefinitely blocking other chats. Custom requester errors must implement `From<RequestError>` to be used with `Throttle`.
+- [**BC**] `ErasedRequester` is now `Send + Sync` and requires a `Send + Sync` inner requester.
+- `InputFile` supports equality and hashing by file contents, location or shared reader identity, ignoring generated attachment IDs.
+
+### Fixed
+
+- Masked credentials in `Bot` debug, trace logs for secret methods, and download errors. The default client disables Referer headers and rejects cross-origin redirects.
+- Preserved custom API URL prefixes, correct relative download paths, and the common Telegram method routes for Rust sibling payloads.
+- Applied per-request timeouts for long polling. Shared multipart readers report cancellation instead of hanging, and empty nested multipart objects serialize as `{}`.
+- [**BC**] Made chat ID classification non-panicking and recognized channel direct-message monoforums. Zero is not a user ID (`UserId::MIN` is now 1). Throttle keeps FIFO ordering across retries, honors remaining slow-mode waits, expires stale slow-mode settings, and serves control requests while idle or paused.
+- Default parse mode no longer overrides explicit entity lists and visits checklist tasks, guest results, and inline replacement content. `CacheMe` invalidates on a failed or cancelled mutation when the outcome is uncertain.
+- Use 64-bit integers for direct-message topic IDs and payment amounts, prices and tips that can exceed 32 bits [**BC**].
+- Represent file sizes as `Option<u64>` and omit missing sizes instead of fabricating a sentinel [**BC**].
+- Honor inherited chat permissions and serialize explicit booleans for reactions, tag edits, and topic management.
+- Correct Telegram Passport element discriminators and allow omitted selfies. The temporary registration variant is `TemporaryRegistration` [**BC**].
+- Round-trip anonymous reaction actors and poll voters, indefinite live periods, and inaccessible callback messages. Collect uploaded video covers in multipart requests.
+- Preserve unknown message content and reject malformed known content. Retain paid-media captions and list active usernames on common chat info [**BC**].
+- Add fallible UTF-16 entity range parsing and validate percentages on deserialization.
+- Read representable poll option media and compare poll/rich input structurally. `InputPollOption` no longer implements `Eq` or `Hash` because some options contain floating-point coordinates [**BC**].
+- Preserve the data of unknown inline keyboard actions and unknown gift origin names [**BC**].
+- Accept reply keyboard strings and empty poll requests; include more users in `mentioned_users()`.
+
 ## 0.15.0 - 2026-12-01
 
 ### Added

@@ -1,19 +1,27 @@
 use crate::types::{
-    CallbackQuery, Chat, ChatId, ChatJoinRequest, ChatMemberUpdated, MaybeInaccessibleMessage,
-    Message, MessageGenerationStopped, SharedWidgetQuery, Update, UpdateKind, WidgetQuery,
+    BusinessMessagesDeleted, CallbackQuery, Chat, ChatId, ChatJoinRequest, ChatMemberUpdated,
+    MaybeInaccessibleMessage, Message, MessageGenerationStopped, MessageKind, SharedWidgetQuery,
+    Update, UpdateKind, WidgetQuery,
 };
+
+use super::DialogueKey;
 
 /// Something that may have a chat ID.
 ///
 /// Guest queries (`UpdateKind::GuestMessage` and messages with
 /// `guest_query_id`) return `None` to avoid colliding with chat-keyed
-/// dialogues. Note that business messages (`UpdateKind::BusinessMessage` /
-/// `UpdateKind::EditedBusinessMessage` and messages carrying
-/// `business_connection_id`) currently still return `Some(chat.id)` for
-/// backwards compatibility; dedicated business-connection scoping is deferred.
+/// dialogues. Use [`GetChatId::dialogue_key`] for state lookups: it includes
+/// the business connection when one is present.
 pub trait GetChatId {
     #[must_use]
     fn chat_id(&self) -> Option<ChatId>;
+
+    /// Returns the dialogue key, falling back to an ordinary chat key by
+    /// default.
+    #[must_use]
+    fn dialogue_key(&self) -> Option<DialogueKey> {
+        self.chat_id().map(Into::into)
+    }
 }
 
 impl GetChatId for Message {
@@ -23,6 +31,16 @@ impl GetChatId for Message {
         }
         Some(self.chat.id)
     }
+
+    fn dialogue_key(&self) -> Option<DialogueKey> {
+        let chat_id = self.chat_id()?;
+        if let MessageKind::Common(common) = &self.kind {
+            if let Some(connection) = &common.business_connection_id {
+                return Some(DialogueKey::business(chat_id, connection.clone()));
+            }
+        }
+        Some(chat_id.into())
+    }
 }
 
 impl GetChatId for CallbackQuery {
@@ -31,6 +49,15 @@ impl GetChatId for CallbackQuery {
             MaybeInaccessibleMessage::Regular(message) => message.chat_id(),
             MaybeInaccessibleMessage::Inaccessible(message) => Some(message.chat.id),
         })
+    }
+
+    fn dialogue_key(&self) -> Option<DialogueKey> {
+        match self.message.as_ref()? {
+            MaybeInaccessibleMessage::Regular(message) => message.dialogue_key(),
+            // Telegram omits the business connection on inaccessible messages,
+            // so using the ordinary key could route a business callback to it.
+            MaybeInaccessibleMessage::Inaccessible(_) => None,
+        }
     }
 }
 
@@ -50,6 +77,33 @@ impl GetChatId for Update {
             | UpdateKind::EditedBusinessMessage(m) => m.chat_id(),
             _ => self.chat().map(|chat| chat.id),
         }
+    }
+
+    fn dialogue_key(&self) -> Option<DialogueKey> {
+        match &self.kind {
+            UpdateKind::GuestMessage(_) => None,
+            UpdateKind::CallbackQuery(query) => query.dialogue_key(),
+            UpdateKind::BusinessMessage(message) | UpdateKind::EditedBusinessMessage(message) => {
+                // Never fall back to an ordinary chat key on a business update.
+                message.dialogue_key().filter(|key| key.business_connection_id.is_some())
+            }
+            UpdateKind::DeletedBusinessMessages(messages) => messages.dialogue_key(),
+            UpdateKind::Message(m)
+            | UpdateKind::EditedMessage(m)
+            | UpdateKind::ChannelPost(m)
+            | UpdateKind::EditedChannelPost(m) => m.dialogue_key(),
+            _ => self.chat_id().map(Into::into),
+        }
+    }
+}
+
+impl GetChatId for BusinessMessagesDeleted {
+    fn chat_id(&self) -> Option<ChatId> {
+        Some(self.chat.id)
+    }
+
+    fn dialogue_key(&self) -> Option<DialogueKey> {
+        Some(DialogueKey::business(self.chat.id, self.business_connection_id.clone()))
     }
 }
 
@@ -260,10 +314,38 @@ mod tests {
             "data":"data"}))
         .unwrap();
         assert_eq!(cb.chat_id(), Some(ChatId(-100500)));
+        assert_eq!(cb.dialogue_key(), None);
         let update: Update = from_value(json!({"update_id":1,"business_message":{
             "message_id":1,"date":1,"chat":chat,"business_connection_id":"business","text":"hi"
         }}))
         .unwrap();
         assert_eq!(update.chat_id(), Some(ChatId(-100500)));
+        let expected = DialogueKey::business(
+            ChatId(-100500),
+            crate::types::BusinessConnectionId("business".into()),
+        );
+        assert_eq!(update.dialogue_key(), Some(expected.clone()));
+        let UpdateKind::BusinessMessage(message) = update.kind else {
+            panic!("expected business message")
+        };
+        assert_eq!(message.dialogue_key(), Some(expected.clone()));
+        let update: Update =
+            from_value(json!({"update_id":1,"edited_business_message": message})).unwrap();
+        assert_eq!(update.dialogue_key(), Some(expected.clone()));
+        let update: Update = from_value(json!({"update_id":1,"deleted_business_messages": {
+            "chat": chat, "business_connection_id": "business", "message_ids": [1]
+        }}))
+        .unwrap();
+        assert_eq!(update.dialogue_key(), Some(expected.clone()));
+        let update: Update = from_value(json!({"update_id":1,"callback_query":{
+            "id":"q", "from":user, "chat_instance":"instance", "message":message, "data":"data"
+        }}))
+        .unwrap();
+        assert_eq!(update.dialogue_key(), Some(expected));
+        let update: Update = from_value(json!({"update_id":1,"business_message":{
+            "message_id":1,"date":1,"chat":chat,"text":"missing connection"
+        }}))
+        .unwrap();
+        assert_eq!(update.dialogue_key(), None);
     }
 }

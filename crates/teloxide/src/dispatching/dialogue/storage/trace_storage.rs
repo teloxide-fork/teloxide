@@ -1,9 +1,7 @@
 use std::{collections::HashSet, fmt::Debug, sync::Arc};
 
+use super::{DialogueKey, Storage, StorageKeys};
 use futures::future::BoxFuture;
-use teloxide_core::types::ChatId;
-
-use super::{Storage, StorageKeysError};
 
 /// A dialogue storage wrapper which logs all actions performed on an underlying
 /// storage.
@@ -34,18 +32,18 @@ where
 
     fn remove_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
     ) -> BoxFuture<'static, Result<(), Self::Error>>
     where
         D: Send + 'static,
     {
-        log::trace!("Removing dialogue #{chat_id}");
-        <S as Storage<D>>::remove_dialogue(self.inner.clone(), chat_id)
+        log::trace!("Removing dialogue {key:?}");
+        self.inner.clone().remove_dialogue(key)
     }
 
     fn update_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
         dialogue: D,
     ) -> BoxFuture<'static, Result<(), Self::Error>>
     where
@@ -53,24 +51,36 @@ where
     {
         Box::pin(async move {
             let to = format!("{dialogue:#?}");
-            <S as Storage<D>>::update_dialogue(self.inner.clone(), chat_id, dialogue).await?;
-            log::trace!("Updated a dialogue #{chat_id}: {to:#?}");
+            self.inner.clone().update_dialogue(key.clone(), dialogue).await?;
+            log::trace!("Updated dialogue {key:?}: {to:#?}");
             Ok(())
         })
     }
 
     fn get_dialogue(
         self: Arc<Self>,
-        chat_id: ChatId,
+        key: DialogueKey,
     ) -> BoxFuture<'static, Result<Option<D>, Self::Error>> {
-        log::trace!("Requested a dialogue #{chat_id}");
-        <S as Storage<D>>::get_dialogue(self.inner.clone(), chat_id)
+        log::trace!("Requested dialogue {key:?}");
+        self.inner.clone().get_dialogue(key)
     }
 
-    fn keys(
+    fn get_or_insert_dialogue(
         self: Arc<Self>,
-    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        key: DialogueKey,
+        default: fn() -> D,
+        reset_incompatible: bool,
+    ) -> BoxFuture<'static, Result<D, Self::Error>> {
+        log::trace!("Requested or initialized dialogue {key:?}");
+        self.inner.clone().get_or_insert_dialogue(key, default, reset_incompatible)
+    }
+}
+
+impl<S: StorageKeys + Send + Sync + 'static> StorageKeys for TraceStorage<S> {
+    type Error = S::Error;
+
+    fn keys(self: Arc<Self>) -> BoxFuture<'static, Result<HashSet<DialogueKey>, Self::Error>> {
         log::trace!("Requested keys");
-        <S as Storage<D>>::keys(self.inner.clone())
+        self.inner.clone().keys()
     }
 }

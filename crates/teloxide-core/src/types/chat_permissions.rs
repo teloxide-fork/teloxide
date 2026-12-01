@@ -271,18 +271,11 @@ struct ChatPermissionsRaw {
     #[serde(default, skip_serializing_if = "Not::not")]
     can_pin_messages: bool,
 
-    // HACK: do not `skip_serializing_if = "Not::not"`, from tg docs:
-    //       > If omitted defaults to the value of `can_pin_messages`
-    //       but we don't have two different values for "absent" and "false"...
-    //       or did they mean that `can_pin_messages` implies `can_manage_topics`?..
-    #[serde(default)]
-    can_manage_topics: bool,
+    can_manage_topics: Option<bool>,
 
-    #[serde(default, skip_serializing_if = "Not::not")]
-    can_edit_tag: bool,
+    can_edit_tag: Option<bool>,
 
-    #[serde(default, skip_serializing_if = "Not::not")]
-    can_react_to_messages: bool,
+    can_react_to_messages: Option<bool>,
 }
 
 impl From<ChatPermissions> for ChatPermissionsRaw {
@@ -301,9 +294,9 @@ impl From<ChatPermissions> for ChatPermissionsRaw {
             can_change_info: this.can_change_info(),
             can_invite_users: this.can_invite_users(),
             can_pin_messages: this.can_pin_messages(),
-            can_manage_topics: this.can_manage_topics(),
-            can_edit_tag: this.can_edit_tag(),
-            can_react_to_messages: this.can_react_to_messages(),
+            can_manage_topics: Some(this.can_manage_topics()),
+            can_edit_tag: Some(this.can_edit_tag()),
+            can_react_to_messages: Some(this.can_react_to_messages()),
         }
     }
 }
@@ -370,14 +363,13 @@ impl From<ChatPermissionsRaw> for ChatPermissions {
         if can_pin_messages {
             this |= Self::PIN_MESSAGES;
         }
-        // FIXME: should we do `|| can_pin_messages` here? (the same tg doc weirdness)
-        if can_manage_topics {
+        if can_manage_topics.unwrap_or(can_pin_messages) {
             this |= Self::MANAGE_TOPICS
         }
-        if can_edit_tag {
+        if can_edit_tag.unwrap_or(can_pin_messages) {
             this |= Self::EDIT_TAG;
         }
-        if can_react_to_messages {
+        if can_react_to_messages.unwrap_or(can_send_messages) {
             this |= Self::REACT_TO_MESSAGES;
         }
 
@@ -394,7 +386,7 @@ mod tests {
         let permissions = ChatPermissions::SEND_MESSAGES
             | ChatPermissions::SEND_AUDIOS
             | ChatPermissions::PIN_MESSAGES;
-        let expected = r#"{"can_send_messages":true,"can_send_audios":true,"can_pin_messages":true,"can_manage_topics":false}"#;
+        let expected = r#"{"can_send_messages":true,"can_send_audios":true,"can_pin_messages":true,"can_manage_topics":false,"can_edit_tag":false,"can_react_to_messages":false}"#;
         let actual = serde_json::to_string(&permissions).unwrap();
         assert_eq!(expected, actual);
     }
@@ -404,7 +396,10 @@ mod tests {
         let json = r#"{"can_send_messages":true,"can_send_photos":true,"can_pin_messages":true}"#;
         let expected = ChatPermissions::SEND_MESSAGES
             | ChatPermissions::SEND_PHOTOS
-            | ChatPermissions::PIN_MESSAGES;
+            | ChatPermissions::PIN_MESSAGES
+            | ChatPermissions::MANAGE_TOPICS
+            | ChatPermissions::EDIT_TAG
+            | ChatPermissions::REACT_TO_MESSAGES;
         let actual = serde_json::from_str(json).unwrap();
         assert_eq!(expected, actual);
     }
@@ -422,8 +417,7 @@ mod tests {
     #[test]
     fn can_edit_tag_serialization() {
         let permissions = ChatPermissions::SEND_MESSAGES | ChatPermissions::EDIT_TAG;
-        let expected =
-            r#"{"can_send_messages":true,"can_manage_topics":false,"can_edit_tag":true}"#;
+        let expected = r#"{"can_send_messages":true,"can_manage_topics":false,"can_edit_tag":true,"can_react_to_messages":false}"#;
         let actual = serde_json::to_string(&permissions).unwrap();
         assert_eq!(expected, actual);
     }
@@ -431,7 +425,9 @@ mod tests {
     #[test]
     fn can_edit_tag_deserialization() {
         let json = r#"{"can_send_messages":true,"can_edit_tag":true}"#;
-        let expected = ChatPermissions::SEND_MESSAGES | ChatPermissions::EDIT_TAG;
+        let expected = ChatPermissions::SEND_MESSAGES
+            | ChatPermissions::EDIT_TAG
+            | ChatPermissions::REACT_TO_MESSAGES;
         let actual: ChatPermissions = serde_json::from_str(json).unwrap();
         assert_eq!(expected, actual);
     }

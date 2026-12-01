@@ -11,30 +11,670 @@ fn test_rust_objects() {
     let api_schema = get_api_schema();
 
     let exceptions = Exceptions::new(vec![
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerOther".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerTelegramApi".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerTelegramAds".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerFragment".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerAffiliateProgram".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerChat".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "TransactionPartnerUser".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RevenueWithdrawalStateFailed".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RevenueWithdrawalStateSucceeded".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RevenueWithdrawalStatePending".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedAudio".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedVoice".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedDocument".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedSticker".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedMpeg4Gif".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedGif".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultCachedPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultGame".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultContact".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultVenue".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultLocation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultDocument".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultVoice".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultAudio".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultMpeg4Gif".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultGif".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InlineQueryResultArticle".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockThinking".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockVoiceNote".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockDocument".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockAudio".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockAnimation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockButtons".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockMap".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockDetails".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockTable".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockSlideshow".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockCollage".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockPullQuotation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockExpandableBlockQuotation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockBlockQuotation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockList".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockAnchor".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockMathematicalExpression".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockDivider".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockFooter".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockPreformatted".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockSectionHeading".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputRichBlockParagraph".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockThinking".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockVoiceNote".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockDocument".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockAudio".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockAnimation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockButtons".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockMap".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockDetails".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockTable".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockSlideshow".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockCollage".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockPullQuotation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockExpandableBlockQuotation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockBlockQuotation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockList".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockAnchor".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockMathematicalExpression".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockDivider".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockFooter".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockPreformatted".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockSectionHeading".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichBlockParagraph".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextReferenceLink".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextReference".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextAnchorLink".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextAnchor".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextButton".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextBotCommand".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextCashtag".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextHashtag".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextMention".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextTonAddress".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextBankCardNumber".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextPhoneNumber".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextEmailAddress".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextUrl".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextMathematicalExpression".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextCustomEmoji".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextCode".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextMarked".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextSuperscript".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextSubscript".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextTextMention".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextDateTime".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextSpoiler".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextStrikethrough".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextUnderline".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextItalic".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "RichTextBold".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputStoryContentVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputStoryContentPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputProfilePhotoAnimated".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputProfilePhotoStatic".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputPaidMediaVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputPaidMediaPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputPaidMediaLivePhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaVoiceNote".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaVenue".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaSticker".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaLocation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaLivePhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaLink".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaDocument".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaAudio".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "InputMediaAnimation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MenuButtonDefault".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MenuButtonWebApp".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MenuButtonCommands".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeChatMember".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeChatAdministrators".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeChat".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeAllChatAdministrators".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeAllGroupChats".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeAllPrivateChats".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BotCommandScopeDefault".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "OwnedGiftUnique".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "OwnedGiftRegular".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "ReactionTypePaid".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "ReactionTypeCustomEmoji".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "ReactionTypeEmoji".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "StoryAreaTypeUniqueGift".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "StoryAreaTypeWeather".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "StoryAreaTypeLink".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "StoryAreaTypeSuggestedReaction".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "StoryAreaTypeLocation".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "ChatShareThemeUniqueGift".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "ChatShareThemeEmoji".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "EmojiTypeCustomEmoji".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "EmojiTypeEmoji".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "WidgetQueryTypeSentTransaction".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "WidgetQueryTypeSignData".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "WidgetQueryTypeData".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundTypeChatTheme".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundTypePattern".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundTypeWallpaper".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundTypeFill".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundFillFreeformGradient".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundFillGradient".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "BackgroundFillSolid".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "PaidMediaVideo".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "PaidMediaPreview".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "PaidMediaPhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "PaidMediaLivePhoto".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MessageOriginChannel".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MessageOriginChat".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MessageOriginHiddenUser".to_owned(),
+            field_name: "type".to_owned(),
+        },
+        Exception::IgnoreObjectField {
+            object: "MessageOriginUser".to_owned(),
+            field_name: "type".to_owned(),
+        },
         Exception::ExpandTelegramReference { reference: "InputFile".to_owned() },
         Exception::IgnoreObjectField {
             object: "ChatMember".to_owned(),
             field_name: "status".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "MessageReactionUpdated".to_owned(),
-            field_name: "user".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "MessageReactionUpdated".to_owned(),
-            field_name: "actor_chat".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "PollAnswer".to_owned(),
-            field_name: "user".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "PollAnswer".to_owned(),
-            field_name: "voter_chat".to_owned(),
-        },
-        Exception::IgnoreObjectField {
-            object: "InaccessibleMessage".to_owned(),
-            field_name: "date".to_owned(),
         },
         Exception::IgnoreFieldRequiredObjectName {
             object: "File".to_owned(),
@@ -65,18 +705,23 @@ fn test_rust_objects() {
             field_name: "order_info".to_owned(),
         },
         Exception::IgnoreFieldRequiredObjectName {
-            object: "MaybeInaccessibleMessage".to_owned(),
-            field_name: "date".to_owned(),
+            object: "PassportFile".to_owned(),
+            field_name: "file_size".to_owned(),
         },
-        Exception::IgnoreFieldRequiredName { field_name: "file_size".to_owned() },
         Exception::IgnoreFieldName { field_name: "source".to_owned() },
         Exception::IgnoreFieldName { field_name: "sticker_type".to_owned() },
         Exception::IgnoreFieldName { field_name: "transaction_type".to_owned() },
-        Exception::IgnoreFieldName { field_name: "type".to_owned() },
     ]);
 
     let mut errors = vec![];
 
+    check_object(
+        api_schema.clone(),
+        schema_for!(Update),
+        "Update".to_owned(),
+        &mut errors,
+        &exceptions,
+    );
     check_object(
         api_schema.clone(),
         schema_for!(WebhookInfo),

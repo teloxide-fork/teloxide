@@ -1,9 +1,15 @@
 FROM quay.io/fedora/fedora:latest
 
+# Keep these defaults in sync with rust-toolchain.toml and the workspace rust-version.
+ARG RUST_NIGHTLY=nightly-2026-08-15
+ARG RUST_MSRV=1.94.0
+
 RUN echo -e "\nmax_parallel_downloads=10" | tee -a /etc/dnf/dnf.conf
 RUN dnf copr enable -y shdwchn10/AllTheTools
 RUN dnf install -y gcc git sudo chezmoi gpg just zsh starship which openssl-devel && dnf clean all
 RUN useradd -u 1000 -G wheel user && passwd -d user
 
 USER user
-RUN curl --proto '=https' --tlsv1.3 -sSf https://sh.rustup.rs | sh -s -- --default-toolchain nightly-2025-06-12 -y
+RUN curl --proto '=https' --tlsv1.3 -sSf https://sh.rustup.rs \
+    | sh -s -- --default-toolchain "$RUST_NIGHTLY" --profile minimal --component clippy --component rustfmt -y
+RUN "$HOME/.cargo/bin/rustup" toolchain install "$RUST_MSRV" --profile minimal

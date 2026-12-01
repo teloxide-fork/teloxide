@@ -15,8 +15,16 @@ use tokio::{
 use tokio_util::codec::{Decoder, FramedRead};
 
 use std::{
-    borrow::Cow, convert::Infallible, fmt, future::Future, io, iter, mem, path::PathBuf, pin::Pin,
-    sync::Arc, task,
+    borrow::Cow,
+    convert::Infallible,
+    fmt,
+    future::Future,
+    hash::{Hash, Hasher},
+    io, iter, mem,
+    path::PathBuf,
+    pin::Pin,
+    sync::Arc,
+    task,
 };
 
 use crate::types::{self, InputSticker};
@@ -43,6 +51,37 @@ enum InnerFile {
 }
 
 use InnerFile::*;
+
+// The attachment id is assigned during serialization and is not file identity.
+impl PartialEq for InputFile {
+    fn eq(&self, other: &Self) -> bool {
+        self.file_name == other.file_name
+            && match (&self.inner, &other.inner) {
+                (Url(a), Url(b)) => a == b,
+                (FileId(a), FileId(b)) => a == b,
+                (File(a), File(b)) => a == b,
+                (Bytes(a), Bytes(b)) => a == b,
+                (Read(a), Read(b)) => Arc::ptr_eq(&a.inner, &b.inner),
+                _ => false,
+            }
+    }
+}
+
+impl Eq for InputFile {}
+
+impl Hash for InputFile {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.file_name.hash(state);
+        mem::discriminant(&self.inner).hash(state);
+        match &self.inner {
+            Url(url) => url.hash(state),
+            FileId(id) => id.hash(state),
+            File(path) => path.hash(state),
+            Bytes(bytes) => bytes.hash(state),
+            Read(read) => Arc::as_ptr(&read.inner).cast::<()>().hash(state),
+        }
+    }
+}
 
 impl InputFile {
     /// Creates an `InputFile` from an url.
@@ -195,7 +234,9 @@ impl Serialize for InputFile {
 // internal api
 
 impl InputFile {
-    pub(crate) fn into_part(mut self) -> Option<impl Future<Output = Part>> {
+    pub(crate) fn into_part(
+        mut self,
+    ) -> Option<impl Future<Output = Result<Part, Arc<io::Error>>>> {
         let filename = self.take_or_guess_filename();
 
         match self.inner {
@@ -217,14 +258,14 @@ impl InputFile {
                         }
                     };
 
-                    Part::stream(body).file_name(filename)
+                    Ok(Part::stream(body).file_name(filename))
                 };
 
                 Some(Either::Left(fut))
             }
             Bytes(data) => {
                 let stream = Part::stream(data).file_name(filename);
-                Some(Either::Right(Either::Left(ready(stream))))
+                Some(Either::Right(Either::Left(ready(Ok(stream)))))
             }
             Read(read) => Some(Either::Right(Either::Right(read.into_part(filename)))),
         }
@@ -241,6 +282,24 @@ struct Read {
     wait: watch::Receiver<()>,
 }
 
+/// Publishes a terminal result even if the upload future is dropped while
+/// reading.
+struct PublishRead<'a> {
+    read: &'a Read,
+    result: Option<Result<Vec<Bytes>, Arc<io::Error>>>,
+}
+
+impl Drop for PublishRead<'_> {
+    fn drop(&mut self) {
+        let result = self.result.take().unwrap_or_else(|| {
+            Err(Arc::new(io::Error::new(io::ErrorKind::Interrupted, "shared upload cancelled")))
+        });
+        let published = self.read.buf.set(result);
+        debug_assert!(published.is_ok());
+        self.read.notify.send_replace(());
+    }
+}
+
 impl Read {
     fn new(it: Arc<TakeCell<dyn AsyncRead + Send + Unpin>>) -> Self {
         let (tx, rx) = watch::channel(());
@@ -248,7 +307,10 @@ impl Read {
         Self { inner: it, buf: Arc::default(), notify: Arc::new(tx), wait: rx }
     }
 
-    pub(crate) async fn into_part(mut self, filename: Cow<'static, str>) -> Part {
+    pub(crate) async fn into_part(
+        mut self,
+        filename: Cow<'static, str>,
+    ) -> Result<Part, Arc<io::Error>> {
         if !self.inner.is_taken() {
             let res = ArcBox::<TakeCell<dyn AsyncRead + Send + Unpin>>::try_from(self.inner);
             match res {
@@ -258,7 +320,7 @@ impl Read {
                     let fr = FramedRead::new(ExclusiveArcAsyncRead(arc_box), BytesDecoder);
 
                     let body = Body::wrap_stream(fr);
-                    return Part::stream(body).file_name(filename);
+                    return Ok(Part::stream(body).file_name(filename));
                 }
                 // move the arc back into `self`
                 Err(i) => self.inner = i,
@@ -267,22 +329,23 @@ impl Read {
 
         // Slow path: either wait until someone will read the whole `dyn AsyncRead` into
         // a buffer, or be the one who reads
-        let body = self.into_shared_body().await;
+        let body = self.into_shared_body().await?;
 
-        Part::stream(body).file_name(filename)
+        Ok(Part::stream(body).file_name(filename))
     }
 
-    async fn into_shared_body(mut self) -> Body {
+    async fn into_shared_body(mut self) -> Result<Body, Arc<io::Error>> {
         match self.inner.take() {
             // Read `dyn AsyncRead` into a buffer
             Some(mut read_ref) => {
+                let mut publish = PublishRead { read: &self, result: None };
                 // Chunk size, arbitrary chosen to be 1KiB
                 const CHUNK: usize = 1024;
 
                 let mut chunks = Vec::new();
                 let mut bytes = BytesMut::with_capacity(CHUNK);
 
-                let res = loop {
+                publish.result = Some(loop {
                     match (&mut read_ref).read_buf(&mut bytes).await {
                         // eof
                         Ok(0) if bytes.len() < bytes.capacity() => {
@@ -303,17 +366,7 @@ impl Read {
                         // i/o error
                         Err(err) => break Err(Arc::new(err)),
                     }
-                };
-
-                // Initialize `buf` with the result.
-                // Error indicates that the `buf` was already initialized, but this can't happen
-                // since we synchronize through other means.
-                let r = self.buf.set(res);
-                debug_assert!(r.is_ok());
-
-                // Notify other tasks that `buf` is initialized.
-                // Error indicates that there is no one to notify anymore, but we don't care.
-                let _ = self.notify.send(());
+                });
             }
 
             // Wait until `dyn AsyncRead` is read into a buffer, if it hasn't been read yet
@@ -345,13 +398,10 @@ impl Read {
                     Err(_) => unreachable!(),
                 });
 
-                Body::wrap_stream(stream::iter(iter))
+                Ok(Body::wrap_stream(stream::iter(iter)))
             }
 
-            Err(err) => {
-                let err = Err::<Bytes, _>(Arc::clone(err));
-                Body::wrap_stream(stream::iter(iter::once(err)))
-            }
+            Err(err) => Err(Arc::clone(err)),
         }
     }
 }
@@ -441,5 +491,38 @@ impl InputFileLike for types::InputStoryContent {
             types::InputStoryContent::Photo(photo) => photo.photo.move_into(into),
             types::InputStoryContent::Video(video) => video.video.move_into(into),
         }
+    }
+}
+
+#[cfg(test)]
+mod identity_tests {
+    use super::*;
+
+    #[test]
+    fn input_file_equality_and_hash_ignore_attachment_ids() {
+        let hash = |file: &InputFile| {
+            let mut state = std::collections::hash_map::DefaultHasher::new();
+            file.hash(&mut state);
+            state.finish()
+        };
+        for file in [
+            InputFile::url("https://example.com/photo.jpg".parse().unwrap()),
+            InputFile::file_id("photo-id".into()),
+            InputFile::file("./photo.jpg"),
+            InputFile::memory(&b"photo"[..]),
+            InputFile::read(tokio::io::empty()),
+        ] {
+            let clone = file.clone();
+            let _ = file.id();
+            let _ = clone.id();
+            assert_eq!(file, clone);
+            assert_eq!(hash(&file), hash(&clone));
+            assert_ne!(file, clone.file_name("different.jpg"));
+        }
+        let first = InputFile::memory(&b"photo"[..]);
+        let second = InputFile::memory(b"photo".to_vec());
+        assert_eq!(first, second);
+        assert_eq!(hash(&first), hash(&second));
+        assert_ne!(InputFile::read(tokio::io::empty()), InputFile::read(tokio::io::empty()));
     }
 }

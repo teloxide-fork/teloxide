@@ -18,7 +18,7 @@ impl_payload! {
         }
         optional {
             /// The amount of Telegram Stars that will be paid for the transfer from the business account balance. If positive, then the _can_transfer_stars_ business bot right is required
-            pub star_count: u32,
+            pub star_count: u64,
         }
     }
 }

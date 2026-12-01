@@ -17,7 +17,7 @@ impl_payload! {
             /// Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)
             pub chat_id: Recipient [into],
             /// The number of Telegram Stars that must be paid to buy access to the media
-            pub star_count: u32,
+            pub star_count: u64,
             /// A JSON-serialized array describing the media to be sent; up to 10 items
             pub media: Vec<InputPaidMedia> [collect],
         }

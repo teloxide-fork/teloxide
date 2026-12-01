@@ -2,6 +2,25 @@ use crate::types::{Chat, Message, MessageEntity, ParseMode, User};
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+impl ChecklistTask {
+    pub(super) fn mentioned_users(&self) -> impl Iterator<Item = &User> {
+        use crate::util::{flatten, mentioned_users_from_entities};
+
+        self.completed_by_user
+            .iter()
+            .chain(flatten(self.text_entities.as_deref().map(mentioned_users_from_entities)))
+    }
+}
+
+impl Checklist {
+    pub(super) fn mentioned_users(&self) -> impl Iterator<Item = &User> {
+        use crate::util::{flatten, mentioned_users_from_entities};
+
+        flatten(self.title_entities.as_deref().map(mentioned_users_from_entities))
+            .chain(self.tasks.iter().flat_map(ChecklistTask::mentioned_users))
+    }
+}
+
 // Yes, it's really an i32. See: https://t.me/teloxide_dev/78461
 /// Unique identifier of the task.
 #[derive(Clone, Copy)]

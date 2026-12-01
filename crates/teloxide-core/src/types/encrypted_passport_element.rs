@@ -23,7 +23,7 @@ pub struct EncryptedPassportElement {
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case", untagged)]
+#[serde(tag = "type", rename_all = "snake_case")]
 #[allow(clippy::large_enum_variant)]
 pub enum EncryptedPassportElementKind {
     PersonalDetails(EncryptedPassportElementPersonalDetails),
@@ -36,7 +36,7 @@ pub enum EncryptedPassportElementKind {
     BankStatement(EncryptedPassportElementBankStatement),
     RentalAgreement(EncryptedPassportElementRentalAgreement),
     PassportRegistration(EncryptedPassportElementPassportRegistration),
-    EncryptedPassportElement(EncryptedPassportElementTemporaryRegistration),
+    TemporaryRegistration(EncryptedPassportElementTemporaryRegistration),
     PhoneNumber(EncryptedPassportElementPhoneNumber),
     Email(EncryptedPassportElementEmail),
 }
@@ -86,7 +86,7 @@ pub struct EncryptedPassportElementPassport {
     ///
     /// [`EncryptedCredentials`]:
     /// crate::types::EncryptedCredentials
-    pub selfie: PassportFile,
+    pub selfie: Option<PassportFile>,
 
     /// Array of encrypted files with translated versions of documents
     /// provided by the user. Available if requested for `passport`,
@@ -140,7 +140,7 @@ pub struct EncryptedPassportElementDriverLicense {
     ///
     /// [`EncryptedCredentials`]:
     /// crate::types::EncryptedCredentials
-    pub selfie: PassportFile,
+    pub selfie: Option<PassportFile>,
 
     /// Array of encrypted files with translated versions of documents
     /// provided by the user. Available if requested for `passport`,
@@ -194,7 +194,7 @@ pub struct EncryptedPassportElementIdentityCard {
     ///
     /// [`EncryptedCredentials`]:
     /// crate::types::EncryptedCredentials
-    pub selfie: PassportFile,
+    pub selfie: Option<PassportFile>,
 
     /// Array of encrypted files with translated versions of documents
     /// provided by the user. Available if requested for `passport`,
@@ -239,7 +239,7 @@ pub struct EncryptedPassportElementInternalPassport {
     ///
     /// [`EncryptedCredentials`]:
     /// crate::types::EncryptedCredentials
-    pub selfie: PassportFile,
+    pub selfie: Option<PassportFile>,
 
     /// Array of encrypted files with translated versions of documents
     /// provided by the user. Available if requested for `passport`,

@@ -1,4 +1,5 @@
-use serde::{Deserialize, Serialize};
+use serde::{de::Error as _, Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::types::{Chat, InaccessibleMessage, Message, MessageId};
 
@@ -44,16 +45,12 @@ impl<'de> Deserialize<'de> for MaybeInaccessibleMessage {
     where
         D: serde::Deserializer<'de>,
     {
-        let message: Message = Message::deserialize(deserializer)?;
-
-        // Thank you, TBA 7.0 authors!
-        if message.date.timestamp() == 0 {
-            return Ok(MaybeInaccessibleMessage::Inaccessible(InaccessibleMessage {
-                chat: message.chat,
-                message_id: message.id,
-            }));
+        let wire = Value::deserialize(deserializer)?;
+        if wire.get("date").and_then(Value::as_i64) == Some(0) {
+            serde_json::from_value(wire).map(Self::Inaccessible).map_err(D::Error::custom)
+        } else {
+            serde_json::from_value(wire).map(Self::Regular).map_err(D::Error::custom)
         }
-        Ok(MaybeInaccessibleMessage::Regular(Box::new(message)))
     }
 }
 

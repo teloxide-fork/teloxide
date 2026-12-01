@@ -198,4 +198,49 @@ mod tests {
         drop(UpdateStream::from_listener(listener));
         assert!(flag.is_stopped());
     }
+
+    #[cfg(feature = "webhooks-axum")]
+    #[tokio::test]
+    async fn webhook_shutdown_drains_and_ends_while_router_is_alive() {
+        use axum::{body::Body, http::Request, response::Response};
+        use tokio::time::timeout;
+        use tower::Service;
+
+        use crate::update_listeners::webhooks::{axum_no_setup, Options};
+
+        let options = Options::new(
+            "127.0.0.1:0".parse().unwrap(),
+            "https://example.test/webhook".parse().unwrap(),
+        )
+        .without_secret_token_check();
+        let (listener, stop, mut router) = axum_no_setup(options);
+        let stop = tokio::spawn(stop);
+
+        for id in [1, 2] {
+            let response: Response = router
+                .call(
+                    Request::post("/webhook")
+                        .body(Body::from(format!(r#"{{"update_id":{id}}}"#)))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert!(response.status().is_success());
+        }
+
+        let mut updates = UpdateStream::from_listener(listener);
+        updates.shutdown();
+        timeout(Duration::from_secs(5), async {
+            for id in [1, 2] {
+                assert_eq!(updates.next().await.unwrap().unwrap().id.0, id);
+            }
+            assert!(updates.next().await.is_none());
+            stop.await.unwrap();
+        })
+        .await
+        .unwrap();
+
+        // The router is still alive; no HTTP request was needed to close the stream.
+        drop(router);
+    }
 }

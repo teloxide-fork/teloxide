@@ -35,6 +35,8 @@ pub struct ApiVersion {
 #[serde(deny_unknown_fields)]
 pub struct Method {
     pub names: (String, String, String),
+    #[serde(default)]
+    pub tg_method: Option<String>,
     pub return_ty: Type,
     pub doc: Doc,
     pub tg_doc: String,

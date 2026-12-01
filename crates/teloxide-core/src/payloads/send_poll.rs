@@ -5,7 +5,7 @@ use serde::Serialize;
 
 use crate::types::{
     BusinessConnectionId, EffectId, InputPollMedia, InputPollOption, Message, MessageEntity,
-    ParseMode, PollType, Recipient, ReplyMarkup, ReplyParameters, ThreadId,
+    ParseMode, PollType, Recipient, ReplyMarkup, ReplyParameters, Seconds, ThreadId,
 };
 
 impl_payload! {
@@ -77,7 +77,7 @@ impl_payload! {
             /// Media added to the poll description
             pub media: InputPollMedia,
             /// Amount of time in seconds the poll will be active after creation, 5-2628000. Can't be used together with close_date.
-            pub open_period: u16,
+            pub open_period: Seconds,
             /// Point in time (Unix timestamp) when the poll will be automatically closed. Must be at least 5 and no more than 2628000 seconds in the future. Can't be used together with open_period.
             #[serde(with = "crate::types::serde_opt_date_from_unix_timestamp")]
             pub close_date: DateTime<Utc> [into],

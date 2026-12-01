@@ -1,8 +1,27 @@
-use std::iter;
-
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::types::{InputFile, InputFileLike, MessageEntity, ParseMode, Seconds};
+
+// Only references can be reconstructed from JSON; multipart content is absent.
+fn file_reference<E: serde::de::Error>(file: String) -> Result<InputFile, E> {
+    if file.starts_with("attach://") {
+        return Err(E::custom("cannot deserialize a multipart attachment without its file data"));
+    }
+    if file.starts_with("http://") || file.starts_with("https://") {
+        return url::Url::parse(&file).map(InputFile::url).map_err(E::custom);
+    }
+    Ok(InputFile::file_id(crate::types::FileId(file)))
+}
+
+fn deserialize_file_reference<'de, D: Deserializer<'de>>(d: D) -> Result<InputFile, D::Error> {
+    file_reference(String::deserialize(d)?)
+}
+
+fn deserialize_optional_file_reference<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<InputFile>, D::Error> {
+    Option::<String>::deserialize(d)?.map(file_reference).transpose()
+}
 
 /// This object represents the content of a media message to be sent.
 ///
@@ -26,7 +45,7 @@ pub enum InputMedia {
 ///
 /// Unlike [`InputMedia`], this union intentionally excludes live photos because
 /// the Bot API does not allow them in rich messages.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[cfg_attr(test, schemars(inline))]
 #[cfg_attr(test, schemars(!tag, untagged))]
@@ -127,30 +146,38 @@ impl InputGroupMedia {
     pub(crate) fn files(&self) -> impl Iterator<Item = &InputFile> {
         use InputGroupMedia::*;
 
-        let (media, thumbnail) = match self {
-            Photo(InputMediaPhoto { media, .. }) => (media, None),
+        let files = match self {
+            Photo(InputMediaPhoto { media, .. }) => [Some(media), None, None],
             Document(InputMediaDocument { media, thumbnail, .. })
-            | Audio(InputMediaAudio { media, thumbnail, .. })
-            | Video(InputMediaVideo { media, thumbnail, .. }) => (media, thumbnail.as_ref()),
-            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => (media, Some(photo)),
+            | Audio(InputMediaAudio { media, thumbnail, .. }) => {
+                [Some(media), thumbnail.as_ref(), None]
+            }
+            Video(InputMediaVideo { media, thumbnail, cover, .. }) => {
+                [Some(media), thumbnail.as_ref(), cover.as_ref()]
+            }
+            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => [Some(media), Some(photo), None],
         };
 
-        iter::once(media).chain(thumbnail)
+        files.into_iter().flatten()
     }
 
     /// Returns an iterator of all files in this input media
     pub(crate) fn files_mut(&mut self) -> impl Iterator<Item = &mut InputFile> {
         use InputGroupMedia::*;
 
-        let (media, thumbnail) = match self {
-            Photo(InputMediaPhoto { media, .. }) => (media, None),
+        let files = match self {
+            Photo(InputMediaPhoto { media, .. }) => [Some(media), None, None],
             Document(InputMediaDocument { media, thumbnail, .. })
-            | Audio(InputMediaAudio { media, thumbnail, .. })
-            | Video(InputMediaVideo { media, thumbnail, .. }) => (media, thumbnail.as_mut()),
-            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => (media, Some(photo)),
+            | Audio(InputMediaAudio { media, thumbnail, .. }) => {
+                [Some(media), thumbnail.as_mut(), None]
+            }
+            Video(InputMediaVideo { media, thumbnail, cover, .. }) => {
+                [Some(media), thumbnail.as_mut(), cover.as_mut()]
+            }
+            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => [Some(media), Some(photo), None],
         };
 
-        iter::once(media).chain(thumbnail)
+        files.into_iter().flatten()
     }
 }
 
@@ -168,10 +195,11 @@ impl InputFileLike for InputGroupMedia {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediaphoto).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaPhoto {
     /// File to send.
+    #[serde(deserialize_with = "deserialize_file_reference")]
     pub media: InputFile,
 
     /// Caption of the photo to be sent, 0-1024 characters.
@@ -254,13 +282,15 @@ impl InputMediaPhoto {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmedialivephoto).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaLivePhoto {
     /// Live photo video to send.
+    #[serde(deserialize_with = "deserialize_file_reference")]
     pub media: InputFile,
 
     /// Photo to send.
+    #[serde(deserialize_with = "deserialize_file_reference")]
     pub photo: InputFile,
 
     /// Caption of the live photo to be sent, 0-1024 characters.
@@ -350,10 +380,11 @@ impl InputMediaLivePhoto {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediavideo).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaVideo {
     // File to send.
+    #[serde(deserialize_with = "deserialize_file_reference")]
     pub media: InputFile,
 
     /// Thumbnail of the file sent; can be ignored if thumbnail generation
@@ -361,6 +392,7 @@ pub struct InputMediaVideo {
     /// JPEG format and less than 200 kB in size. A thumbnail‘s width and
     /// height should not exceed 320. Ignored if the file is not uploaded
     /// using multipart/form-data.
+    #[serde(default, deserialize_with = "deserialize_optional_file_reference")]
     pub thumbnail: Option<InputFile>,
 
     /// Cover for the video in the message. Pass a file_id to send a file that
@@ -368,6 +400,7 @@ pub struct InputMediaVideo {
     /// Telegram to get a file from the Internet, or pass
     /// “attach://<file_attach_name>” to upload a new one using
     /// multipart/form-data under <file_attach_name> name
+    #[serde(default, deserialize_with = "deserialize_optional_file_reference")]
     pub cover: Option<InputFile>,
 
     /// Start timestamp for the video in the message
@@ -508,10 +541,11 @@ impl InputMediaVideo {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediaanimation).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaAnimation {
     /// File to send.
+    #[serde(deserialize_with = "deserialize_file_reference")]
     pub media: InputFile,
 
     /// Thumbnail of the file sent; can be ignored if thumbnail generation
@@ -519,6 +553,7 @@ pub struct InputMediaAnimation {
     /// JPEG format and less than 200 kB in size. A thumbnail‘s width and
     /// height should not exceed 320. Ignored if the file is not uploaded
     /// using multipart/form-data.
+    #[serde(default, deserialize_with = "deserialize_optional_file_reference")]
     pub thumbnail: Option<InputFile>,
 
     /// Caption of the animation to be sent, 0-1024 characters.
@@ -635,7 +670,7 @@ impl InputMediaAnimation {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediaaudio).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaAudio {
     /// File to send.
@@ -744,7 +779,7 @@ impl InputMediaAudio {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediavoicenote).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaVoiceNote {
     /// File to send.
@@ -805,7 +840,7 @@ impl InputMediaVoiceNote {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediadocument).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaDocument {
     /// File to send.
@@ -887,10 +922,11 @@ impl InputMediaDocument {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediasticker).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaSticker {
     /// Sticker to send.
+    #[serde(deserialize_with = "deserialize_file_reference")]
     pub media: InputFile,
 
     /// Emoji associated with the sticker.
@@ -920,7 +956,7 @@ impl InputMediaSticker {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmedialocation).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Copy, Debug, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaLocation {
     /// Latitude of the location.
@@ -948,7 +984,7 @@ impl InputMediaLocation {
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmediavenue).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaVenue {
     /// Latitude of the venue.
@@ -998,7 +1034,7 @@ impl InputMediaVenue {
 /// Represents an HTTP link to be sent in a poll option.
 ///
 /// [The official docs](https://core.telegram.org/bots/api#inputmedialink).
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputMediaLink {
     /// HTTP URL of the link to be sent.
@@ -1033,34 +1069,42 @@ impl InputMedia {
     pub(crate) fn files(&self) -> impl Iterator<Item = &InputFile> {
         use InputMedia::*;
 
-        let (media, thumbnail) = match self {
-            Photo(InputMediaPhoto { media, .. }) => (media, None),
+        let files = match self {
+            Photo(InputMediaPhoto { media, .. }) => [Some(media), None, None],
             Document(InputMediaDocument { media, thumbnail, .. })
             | Audio(InputMediaAudio { media, thumbnail, .. })
-            | Animation(InputMediaAnimation { media, thumbnail, .. })
-            | Video(InputMediaVideo { media, thumbnail, .. }) => (media, thumbnail.as_ref()),
-            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => (media, Some(photo)),
-            VoiceNote(InputMediaVoiceNote { media, .. }) => (media, None),
+            | Animation(InputMediaAnimation { media, thumbnail, .. }) => {
+                [Some(media), thumbnail.as_ref(), None]
+            }
+            Video(InputMediaVideo { media, thumbnail, cover, .. }) => {
+                [Some(media), thumbnail.as_ref(), cover.as_ref()]
+            }
+            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => [Some(media), Some(photo), None],
+            VoiceNote(InputMediaVoiceNote { media, .. }) => [Some(media), None, None],
         };
 
-        iter::once(media).chain(thumbnail)
+        files.into_iter().flatten()
     }
 
     /// Returns an iterator of all files in this input media
     pub(crate) fn files_mut(&mut self) -> impl Iterator<Item = &mut InputFile> {
         use InputMedia::*;
 
-        let (media, thumbnail) = match self {
-            Photo(InputMediaPhoto { media, .. }) => (media, None),
+        let files = match self {
+            Photo(InputMediaPhoto { media, .. }) => [Some(media), None, None],
             Document(InputMediaDocument { media, thumbnail, .. })
             | Audio(InputMediaAudio { media, thumbnail, .. })
-            | Animation(InputMediaAnimation { media, thumbnail, .. })
-            | Video(InputMediaVideo { media, thumbnail, .. }) => (media, thumbnail.as_mut()),
-            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => (media, Some(photo)),
-            VoiceNote(InputMediaVoiceNote { media, .. }) => (media, None),
+            | Animation(InputMediaAnimation { media, thumbnail, .. }) => {
+                [Some(media), thumbnail.as_mut(), None]
+            }
+            Video(InputMediaVideo { media, thumbnail, cover, .. }) => {
+                [Some(media), thumbnail.as_mut(), cover.as_mut()]
+            }
+            LivePhoto(InputMediaLivePhoto { media, photo, .. }) => [Some(media), Some(photo), None],
+            VoiceNote(InputMediaVoiceNote { media, .. }) => [Some(media), None, None],
         };
 
-        iter::once(media).chain(thumbnail)
+        files.into_iter().flatten()
     }
 }
 

@@ -332,6 +332,12 @@ pub struct TraceRequest<R> {
     settings: Settings,
 }
 
+fn secret_method(name: &str) -> bool {
+    ["SetWebhook", "GetManagedBotToken", "ReplaceManagedBotToken"]
+        .iter()
+        .any(|secret| name.eq_ignore_ascii_case(secret))
+}
+
 impl<R> TraceRequest<R>
 where
     R: Request,
@@ -340,7 +346,9 @@ where
     where
         R::Payload: Debug,
     {
-        if self.settings.contains(Settings::TRACE_REQUESTS_VERBOSE) {
+        if self.settings.contains(Settings::TRACE_REQUESTS_VERBOSE)
+            && !secret_method(R::Payload::NAME)
+        {
             log::trace!(
                 "Sending `{}` request: {:?}",
                 <R::Payload as Payload>::NAME,
@@ -356,7 +364,15 @@ where
         Output<R>: Debug,
         R::Err: Debug,
     {
-        if self.settings.contains(Settings::TRACE_RESPONSES_VERBOSE) {
+        if secret_method(R::Payload::NAME) && self.settings.contains(Settings::TRACE_RESPONSES) {
+            |response| {
+                log::trace!(
+                    "Got response from `{}` request: {}",
+                    R::Payload::NAME,
+                    if response.is_ok() { "success" } else { "error" }
+                )
+            }
+        } else if self.settings.contains(Settings::TRACE_RESPONSES_VERBOSE) {
             |response| {
                 log::trace!("Got response from `{}` request: {:?}", R::Payload::NAME, response)
             }
@@ -446,5 +462,81 @@ where
         let ret = ready!(this.inner.poll(cx));
         (this.trace_fn)(&ret);
         Poll::Ready(ret)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{payloads::SetWebhookSetters, Bot};
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        sync::Mutex,
+        time::Duration,
+    };
+
+    struct CapturedLogs(Mutex<Vec<String>>);
+    static LOGS: CapturedLogs = CapturedLogs(Mutex::new(Vec::new()));
+    impl log::Log for CapturedLogs {
+        fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+            metadata.target() == module_path!().trim_end_matches("::tests")
+        }
+        fn log(&self, record: &log::Record<'_>) {
+            if self.enabled(record.metadata()) {
+                self.0.lock().unwrap().push(record.args().to_string());
+            }
+        }
+        fn flush(&self) {}
+    }
+
+    #[tokio::test]
+    async fn verbose_trace_omits_webhook_and_managed_bot_secrets() {
+        log::set_logger(&LOGS).unwrap();
+        log::set_max_level(log::LevelFilter::Trace);
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap()).parse().unwrap();
+        let server = std::thread::spawn(move || {
+            for response in [
+                r#"{"ok":true,"result":true}"#,
+                r#"{"ok":true,"result":"secret-managed-token"}"#,
+                r#"{"ok":false,"description":"secret-replacement-token"}"#,
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut reader = BufReader::new(&mut stream);
+                loop {
+                    let mut line = String::new();
+                    if reader.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}",
+                    response.len()
+                )
+                .unwrap();
+            }
+        });
+        let trace =
+            Trace::new(Bot::new("test-token").set_api_url(url), Settings::TRACE_EVERYTHING_VERBOSE);
+        trace
+            .set_webhook("https://example.com".parse().unwrap())
+            .secret_token("secret-webhook-token")
+            .await
+            .unwrap();
+        trace.get_managed_bot_token(UserId(42)).await.unwrap();
+        assert!(trace.replace_managed_bot_token(UserId(42)).await.is_err());
+        server.join().unwrap();
+        let logs = LOGS.0.lock().unwrap().join("\n");
+        assert!(!logs.contains("secret-"));
+        for expected in [
+            "`SetWebhook` request: success",
+            "`GetManagedBotToken` request: success",
+            "`ReplaceManagedBotToken` request: error",
+        ] {
+            assert!(logs.contains(expected), "missing {expected}: {logs}");
+        }
     }
 }

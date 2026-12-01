@@ -85,12 +85,17 @@ fn codegen_payloads() {
             _ => "",
         };
 
+        let tg_method = method
+            .tg_method
+            .as_ref()
+            .map_or_else(String::new, |name| format!("    @[tg_method = {name:?}]\n"));
+
         let contents = format!(
             "\
 {uses}
 
 impl_payload! {{
-{multipart}{timeout_secs}{method_doc}
+{multipart}{timeout_secs}{tg_method}{method_doc}
     {derive}
     pub {Method} ({Method}Setters) => {return_ty} {{
 {required}{optional}
@@ -306,6 +311,6 @@ fn multipart_input_file_fields(m: &Method) -> Option<Vec<&str>> {
 }
 
 fn ty_is_multiparty(ty: &Type) -> bool {
-    matches!(ty, Type::RawTy(x) if x == "InputFile" || x == "InputSticker" || x == "InputRichMessage" || x == "InputStoryContent")
+    matches!(ty, Type::RawTy(x) if x == "InputFile" || x == "InputSticker" || x == "InputRichMessage" || x == "InputStoryContent" || x == "InputProfilePhoto")
         || matches!(ty, Type::Option(inner) if ty_is_multiparty(inner))
 }

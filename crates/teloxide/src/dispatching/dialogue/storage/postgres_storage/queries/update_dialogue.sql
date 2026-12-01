@@ -1,2 +1,2 @@
-INSERT INTO teloxide_dialogues VALUES ($1, $2)
-ON CONFLICT(chat_id) DO UPDATE SET dialogue=excluded.dialogue
+INSERT INTO teloxide_dialogues (chat_id, business_scope, dialogue) VALUES ($1, $2, $3)
+ON CONFLICT (chat_id, business_scope) DO UPDATE SET dialogue = excluded.dialogue

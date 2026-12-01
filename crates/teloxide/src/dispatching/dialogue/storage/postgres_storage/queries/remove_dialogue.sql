@@ -1,1 +1,1 @@
-DELETE FROM teloxide_dialogues WHERE chat_id = $1
+DELETE FROM teloxide_dialogues WHERE chat_id = $1 AND business_scope = $2

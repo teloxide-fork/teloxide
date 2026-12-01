@@ -2,7 +2,7 @@
 
 `teloxide` heavily relies on the [`dptree`] crate, but it might take some time to understand how to use it. `dptree` handles where the incoming update will go, and also what values (dependencies) the handlers will receive.
 
-[`dptree`]: https://github.com/teloxide/dptree
+[`dptree`]: https://github.com/teloxide-fork/dptree
 
 This guide assumes you have some basic knowledge of `teloxide` (see `README.md` and the [examples]), but you have some troubles with understanding `dptree`, which this tutorial will guide you through.
 

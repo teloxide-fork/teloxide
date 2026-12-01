@@ -19,7 +19,7 @@ use tokio::sync::{
     oneshot::{self},
 };
 
-use crate::{errors::AsResponseParameters, requests::Requester, types::*};
+use crate::{errors::AsResponseParameters, requests::Requester, types::*, RequestError};
 
 use self::{
     request_lock::{channel, RequestLock},
@@ -38,7 +38,9 @@ pub use settings::{Limits, Settings};
 ///
 /// This bot wrapper automatically checks for limits, suspending requests until
 /// they could be sent without exceeding limits (request order in chats is not
-/// changed).
+/// changed). At most one request per chat is in flight, including during 429
+/// retries. Saturated queues reject new requests rather than blocking other
+/// chats.
 ///
 /// It's recommended to use this wrapper before other wrappers (i.e.:
 /// `SomeWrapper<Throttle<Bot>>` not `Throttle<SomeWrapper<Bot>>`) because if
@@ -101,7 +103,8 @@ impl<B> Throttle<B> {
         B: Requester + Clone,
         B::Err: AsResponseParameters,
     {
-        let (tx, rx) = mpsc::channel(settings.limits.messages_per_sec_overall as usize);
+        let (tx, rx) =
+            mpsc::channel((settings.limits.messages_per_sec_overall as usize).clamp(2, 1024));
         let (info_tx, info_rx) = mpsc::channel(2);
 
         let worker = worker(settings, rx, info_rx, bot.clone());
@@ -151,26 +154,24 @@ impl<B> Throttle<B> {
         self.bot
     }
 
-    /// Returns currently used [`Limits`].
-    pub async fn limits(&self) -> Limits {
-        const WORKER_DIED: &str = "worker died before last `Throttle` instance";
-
+    /// Returns currently used [`Limits`], or an error if the worker stopped.
+    pub async fn limits(&self) -> Result<Limits, RequestError> {
         let (tx, rx) = oneshot::channel();
-
-        self.info_tx.send(InfoMessage::GetLimits { response: tx }).await.expect(WORKER_DIED);
-
-        rx.await.expect(WORKER_DIED)
+        self.info_tx
+            .send(InfoMessage::GetLimits { response: tx })
+            .await
+            .map_err(|_| RequestError::ThrottleWorkerStopped)?;
+        rx.await.map_err(|_| RequestError::ThrottleWorkerStopped)
     }
 
-    /// Sets new limits.
-    ///
-    /// Note: changes may not be applied immediately.
-    pub async fn set_limits(&self, new: Limits) {
+    /// Sets new limits, or returns an error if the worker stopped.
+    pub async fn set_limits(&self, new: Limits) -> Result<(), RequestError> {
         let (tx, rx) = oneshot::channel();
-
-        self.info_tx.send(InfoMessage::SetLimits { new, response: tx }).await.ok();
-
-        rx.await.ok();
+        self.info_tx
+            .send(InfoMessage::SetLimits { new, response: tx })
+            .await
+            .map_err(|_| RequestError::ThrottleWorkerStopped)?;
+        rx.await.map_err(|_| RequestError::ThrottleWorkerStopped)
     }
 }
 
