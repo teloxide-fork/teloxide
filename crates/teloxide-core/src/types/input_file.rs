@@ -15,9 +15,16 @@ use tokio::{
 use tokio_util::codec::{Decoder, FramedRead};
 
 use std::{
-    borrow::Cow, convert::Infallible, fmt, future::Future, io, iter, mem, path::PathBuf, pin::Pin,
-    sync::Arc, task,
+    borrow::Cow,
+    convert::Infallible,
+    fmt,
+    future::Future,
     hash::{Hash, Hasher},
+    io, iter, mem,
+    path::PathBuf,
+    pin::Pin,
+    sync::Arc,
+    task,
 };
 
 use crate::types::{self, InputSticker};
@@ -48,14 +55,15 @@ use InnerFile::*;
 // The attachment id is assigned during serialization and is not file identity.
 impl PartialEq for InputFile {
     fn eq(&self, other: &Self) -> bool {
-        self.file_name == other.file_name && match (&self.inner, &other.inner) {
-            (Url(a), Url(b)) => a == b,
-            (FileId(a), FileId(b)) => a == b,
-            (File(a), File(b)) => a == b,
-            (Bytes(a), Bytes(b)) => a == b,
-            (Read(a), Read(b)) => Arc::ptr_eq(&a.inner, &b.inner),
-            _ => false,
-        }
+        self.file_name == other.file_name
+            && match (&self.inner, &other.inner) {
+                (Url(a), Url(b)) => a == b,
+                (FileId(a), FileId(b)) => a == b,
+                (File(a), File(b)) => a == b,
+                (Bytes(a), Bytes(b)) => a == b,
+                (Read(a), Read(b)) => Arc::ptr_eq(&a.inner, &b.inner),
+                _ => false,
+            }
     }
 }
 
