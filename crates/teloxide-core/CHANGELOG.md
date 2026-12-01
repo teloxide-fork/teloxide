@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Changed
+
+- MSRV (Minimal Supported Rust Version) was bumped from `1.88` to `1.89` [**BC**]
+
 ## 0.14.0 - 2026-10-10
 
 ### Added
