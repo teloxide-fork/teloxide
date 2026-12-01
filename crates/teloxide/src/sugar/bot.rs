@@ -1,7 +1,10 @@
 //! Additions to [`Bot`].
 //!
 //! [`Bot`]: crate::Bot
-use futures::stream::{self, Stream, StreamExt};
+use std::future::Future;
+
+use futures::stream::{self, Stream, TryStreamExt};
+use teloxide_core::requests::HasPayload as _;
 
 use crate::{prelude::*, types::*};
 
@@ -111,7 +114,16 @@ pub trait BotMessagesExt: Requester {
     where
         C: Into<Recipient>;
 
-    fn iter_star_transactions(&self) -> impl Stream<Item = StarTransaction>;
+    /// Streams transactions in chronological order. Stops at an empty page or
+    /// after yielding the first request error.
+    fn iter_star_transactions(&self) -> impl Stream<Item = Result<StarTransaction, Self::Err>>;
+}
+
+fn business_connection_id(message: &Message) -> Option<BusinessConnectionId> {
+    match &message.kind {
+        MessageKind::Common(message) => message.business_connection_id.clone(),
+        _ => None,
+    }
 }
 
 impl<R> BotMessagesExt for R
@@ -131,11 +143,16 @@ where
         latitude: f64,
         longitude: f64,
     ) -> Self::EditMessageLiveLocation {
-        self.edit_message_live_location(message.chat.id, message.id, latitude, longitude)
+        let mut request =
+            self.edit_message_live_location(message.chat.id, message.id, latitude, longitude);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn stop_live_location(&self, message: &Message) -> Self::StopMessageLiveLocation {
-        self.stop_message_live_location(message.chat.id, message.id)
+        let mut request = self.stop_message_live_location(message.chat.id, message.id);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn set_reaction(&self, message: &Message) -> Self::SetMessageReaction {
@@ -143,34 +160,48 @@ where
     }
 
     fn pin(&self, message: &Message) -> Self::PinChatMessage {
-        self.pin_chat_message(message.chat.id, message.id)
+        let mut request = self.pin_chat_message(message.chat.id, message.id);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn unpin(&self, message: &Message) -> Self::UnpinChatMessage {
-        self.unpin_chat_message(message.chat.id).message_id(message.id)
+        let mut request = self.unpin_chat_message(message.chat.id).message_id(message.id);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn edit_text<T>(&self, message: &Message, text: T) -> Self::EditMessageText
     where
         T: Into<String>,
     {
-        self.edit_message_text(message.chat.id, message.id).text(text)
+        let mut request = self.edit_message_text(message.chat.id, message.id).text(text);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn edit_caption(&self, message: &Message) -> Self::EditMessageCaption {
-        self.edit_message_caption(message.chat.id, message.id)
+        let mut request = self.edit_message_caption(message.chat.id, message.id);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn edit_media(&self, message: &Message, media: InputMedia) -> Self::EditMessageMedia {
-        self.edit_message_media(message.chat.id, message.id, media)
+        let mut request = self.edit_message_media(message.chat.id, message.id, media);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn edit_reply_markup(&self, message: &Message) -> Self::EditMessageReplyMarkup {
-        self.edit_message_reply_markup(message.chat.id, message.id)
+        let mut request = self.edit_message_reply_markup(message.chat.id, message.id);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn stop_poll_message(&self, message: &Message) -> Self::StopPoll {
-        self.stop_poll(message.chat.id, message.id)
+        let mut request = self.stop_poll(message.chat.id, message.id);
+        request.payload_mut().business_connection_id = business_connection_id(message);
+        request
     }
 
     fn delete(&self, message: &Message) -> Self::DeleteMessage {
@@ -184,16 +215,109 @@ where
         self.copy_message(to_chat_id, message.chat.id, message.id)
     }
 
-    fn iter_star_transactions(&self) -> impl Stream<Item = StarTransaction> {
-        stream::unfold(0, move |state| async move {
-            let transactions: Result<StarTransactions, <R as Requester>::Err> =
-                self.get_star_transactions().offset(state).await;
+    fn iter_star_transactions(&self) -> impl Stream<Item = Result<StarTransaction, Self::Err>> {
+        paginate_star_transactions(|offset| self.get_star_transactions().offset(offset).send())
+    }
+}
 
-            match transactions {
-                Ok(transactions) => Some((stream::iter(transactions.transactions), state + 100)),
-                Err(_) => None,
+fn paginate_star_transactions<E, F>(
+    mut page: impl FnMut(u32) -> F,
+) -> impl Stream<Item = Result<StarTransaction, E>>
+where
+    F: Future<Output = Result<StarTransactions, E>>,
+{
+    stream::try_unfold(0, move |offset| {
+        let page = page(offset);
+        async move {
+            let transactions = page.await?.transactions;
+            if transactions.is_empty() {
+                return Ok(None);
             }
+            let next = offset + transactions.len() as u32;
+            Ok(Some((stream::iter(transactions.into_iter().map(Ok)), next)))
+        }
+    })
+    .try_flatten()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use futures::StreamExt;
+    use serde_json::{from_value, json};
+
+    #[test]
+    fn business_message_helpers_preserve_connection_in_payloads() {
+        let bot = Bot::new("TOKEN");
+        let mut data =
+            json!({"message_id":1, "date":1, "chat":{"id":42,"type":"private"}, "text":"hi"});
+        for connection in [None, Some("business:42")] {
+            if let Some(connection) = connection {
+                data["business_connection_id"] = json!(connection);
+            }
+            let message: Message = from_value(data.clone()).unwrap();
+            let expected = connection.map(|id| BusinessConnectionId(id.into()));
+            macro_rules! assert_payloads {
+                ($($request:expr),+ $(,)?) => { $(
+                    assert_eq!($request.payload_ref().business_connection_id, expected);
+                )+ };
+            }
+            assert_payloads![
+                bot.edit_live_location(&message, 0.0, 0.0),
+                bot.stop_live_location(&message),
+                bot.pin(&message),
+                bot.unpin(&message),
+                bot.edit_text(&message, "updated"),
+                bot.edit_caption(&message),
+                bot.edit_media(
+                    &message,
+                    InputMedia::Photo(InputMediaPhoto::new(InputFile::file_id("photo".into())))
+                ),
+                bot.edit_reply_markup(&message),
+                bot.stop_poll_message(&message),
+            ];
+        }
+    }
+
+    fn page(count: usize) -> StarTransactions {
+        let transaction: StarTransaction =
+            from_value(json!({"id":"1", "amount":10, "date":1})).unwrap();
+        StarTransactions { transactions: vec![transaction; count] }
+    }
+
+    #[tokio::test]
+    async fn star_transactions_use_page_lengths_and_stop_on_empty() {
+        let mut offsets = Vec::new();
+        let transactions = paginate_star_transactions(|offset| {
+            offsets.push(offset);
+            std::future::ready(Ok::<_, ()>(page(match offset {
+                0 => 2,
+                2 => 1,
+                3 => 0,
+                _ => panic!("unexpected offset {offset}"),
+            })))
         })
-        .flatten()
+        .try_collect::<Vec<_>>()
+        .await
+        .unwrap();
+        assert_eq!(offsets, [0, 2, 3]);
+        assert_eq!(transactions.len(), 3);
+    }
+
+    #[tokio::test]
+    async fn star_transactions_yield_request_errors() {
+        let mut offsets = Vec::new();
+        let transactions = paginate_star_transactions(|offset| {
+            offsets.push(offset);
+            std::future::ready(match offset {
+                0 => Ok(page(1)),
+                1 => Err("request failed"),
+                _ => panic!("unexpected offset {offset}"),
+            })
+        })
+        .collect::<Vec<_>>()
+        .await;
+        assert_eq!(offsets, [0, 1]);
+        assert_eq!(transactions, [Ok(page(1).transactions.remove(0)), Err("request failed")]);
     }
 }

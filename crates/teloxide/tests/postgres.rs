@@ -6,8 +6,10 @@ use std::{
     sync::Arc,
 };
 use teloxide::{
-    dispatching::dialogue::{PostgresStorage, PostgresStorageError, Serializer, Storage},
-    types::ChatId,
+    dispatching::dialogue::{
+        DialogueKey, PostgresStorage, PostgresStorageError, Serializer, Storage, StorageKeys,
+    },
+    types::{BusinessConnectionId, ChatId},
 };
 
 // These examples are meant to run under the CI with the postgres service
@@ -58,9 +60,9 @@ type Dialogue = String;
 
 macro_rules! test_dialogues {
     ($storage:expr, $_0:expr, $_1:expr, $_2:expr) => {
-        assert_eq!(Arc::clone(&$storage).get_dialogue(ChatId(1)).await.unwrap(), $_0);
-        assert_eq!(Arc::clone(&$storage).get_dialogue(ChatId(11)).await.unwrap(), $_1);
-        assert_eq!(Arc::clone(&$storage).get_dialogue(ChatId(256)).await.unwrap(), $_2);
+        assert_eq!(Arc::clone(&$storage).get_dialogue(ChatId(1).into()).await.unwrap(), $_0);
+        assert_eq!(Arc::clone(&$storage).get_dialogue(ChatId(11).into()).await.unwrap(), $_1);
+        assert_eq!(Arc::clone(&$storage).get_dialogue(ChatId(256).into()).await.unwrap(), $_2);
     };
 }
 
@@ -70,11 +72,13 @@ where
     <S as Serializer<Dialogue>>::Error: Debug + Display,
 {
     test_dialogues!(storage, None, None, None);
-    assert_eq!(Arc::clone(&storage).keys().await.unwrap(), HashSet::<ChatId>::new());
+    assert!(storage.clone().keys().await.unwrap().is_empty());
 
-    Arc::clone(&storage).update_dialogue(ChatId(1), "ABC".to_owned()).await.unwrap();
-    Arc::clone(&storage).update_dialogue(ChatId(11), "DEF".to_owned()).await.unwrap();
-    Arc::clone(&storage).update_dialogue(ChatId(256), "GHI".to_owned()).await.unwrap();
+    storage.clone().update_dialogue(ChatId(1).into(), "ABC".to_owned()).await.unwrap();
+    storage.clone().update_dialogue(ChatId(11).into(), "DEF".to_owned()).await.unwrap();
+    storage.clone().update_dialogue(ChatId(256).into(), "GHI".to_owned()).await.unwrap();
+    let business = DialogueKey::business(ChatId(1), BusinessConnectionId("a:b".into()));
+    storage.clone().update_dialogue(business.clone(), "business".to_owned()).await.unwrap();
 
     test_dialogues!(
         storage,
@@ -83,20 +87,25 @@ where
         Some("GHI".to_owned())
     );
     assert_eq!(
-        Arc::clone(&storage).keys().await.unwrap(),
-        vec![ChatId(1), ChatId(11), ChatId(256)].into_iter().collect()
+        storage.clone().keys().await.unwrap(),
+        HashSet::from([ChatId(1).into(), ChatId(11).into(), ChatId(256).into(), business.clone()])
     );
 
-    Arc::clone(&storage).remove_dialogue(ChatId(1)).await.unwrap();
-    Arc::clone(&storage).remove_dialogue(ChatId(11)).await.unwrap();
-    Arc::clone(&storage).remove_dialogue(ChatId(256)).await.unwrap();
+    storage.clone().remove_dialogue(ChatId(1).into()).await.unwrap();
+    storage.clone().remove_dialogue(ChatId(11).into()).await.unwrap();
+    storage.clone().remove_dialogue(ChatId(256).into()).await.unwrap();
+    assert_eq!(
+        storage.clone().get_dialogue(business.clone()).await.unwrap(),
+        Some("business".to_owned())
+    );
+    storage.clone().remove_dialogue(business).await.unwrap();
 
     test_dialogues!(storage, None, None, None);
-    assert_eq!(Arc::clone(&storage).keys().await.unwrap(), HashSet::<ChatId>::new());
+    assert!(storage.clone().keys().await.unwrap().is_empty());
 
     // Check that a try to remove a non-existing dialogue results in an error.
     assert!(matches!(
-        Arc::clone(&storage).remove_dialogue(ChatId(1)).await.unwrap_err(),
+        storage.remove_dialogue(ChatId(1).into()).await.unwrap_err(),
         PostgresStorageError::DialogueNotFound
     ));
 }

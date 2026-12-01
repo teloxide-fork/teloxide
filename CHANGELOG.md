@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `webhooks::Options` must be constructed with `Options::new` and configured with its setters or public fields, rather than using struct literals. [**BC**]
 - Polling retries preserve `allowed_updates` until a request succeeds. Webhook setup accepts `Options::allowed_updates` for Telegram-side selection; dispatcher hints filter webhook updates locally when no explicit list is set.
 
+### Fixed
+
+- Scope dialogues to the business connection as well as the chat. Built-in storages use `DialogueKey`; `StorageKeys::keys` lists these keys without a state type. [**BC**]
+- Initialize missing dialogue states without overwriting concurrent updates. `TELOXIDE_DIALOGUE_BEHAVIOUR=default` only replaces states that fail deserialization. [**BC**]
+- Preserve the business connection in message helpers for Telegram methods that accept it.
+- Stop Star transaction pagination on an empty page, advance by actual page length, and yield request errors instead of swallowing them. [**BC**]
+
 ## 0.19.1 - 2026-12-01
 
 ### Changed
