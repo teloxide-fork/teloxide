@@ -534,7 +534,7 @@ trait ErasableRequester<'a> {
     fn send_paid_media(
         &self,
         chat_id: Recipient,
-        star_count: u32,
+        star_count: u64,
         media: Vec<InputPaidMedia>,
     ) -> ErasedRequest<'a, SendPaidMedia, Self::Err>;
 
@@ -1240,7 +1240,7 @@ trait ErasableRequester<'a> {
         &self,
         user_id: UserId,
         month_count: u8,
-        star_count: u32,
+        star_count: u64,
     ) -> ErasedRequest<'a, GiftPremiumSubscription, Self::Err>;
 
     fn verify_user(&self, user_id: UserId) -> ErasedRequest<'a, VerifyUser, Self::Err>;
@@ -1307,7 +1307,7 @@ trait ErasableRequester<'a> {
     fn transfer_business_account_stars(
         &self,
         business_connection_id: BusinessConnectionId,
-        star_count: u32,
+        star_count: u64,
     ) -> ErasedRequest<'a, TransferBusinessAccountStars, Self::Err>;
 
     fn get_business_account_gifts(
@@ -1447,7 +1447,7 @@ trait ErasableRequester<'a> {
         &self,
         user_id: UserId,
         score: u64,
-        chat_id: u32,
+        chat_id: ChatId,
         message_id: MessageId,
     ) -> ErasedRequest<'a, SetGameScore, Self::Err>;
 
@@ -1669,7 +1669,7 @@ where
     fn send_paid_media(
         &self,
         chat_id: Recipient,
-        star_count: u32,
+        star_count: u64,
         media: Vec<InputPaidMedia>,
     ) -> ErasedRequest<'a, SendPaidMedia, Self::Err> {
         Requester::send_paid_media(self, chat_id, star_count, media).erase()
@@ -2684,7 +2684,7 @@ where
         &self,
         user_id: UserId,
         month_count: u8,
-        star_count: u32,
+        star_count: u64,
     ) -> ErasedRequest<'a, GiftPremiumSubscription, Self::Err> {
         Requester::gift_premium_subscription(self, user_id, month_count, star_count).erase()
     }
@@ -2790,7 +2790,7 @@ where
     fn transfer_business_account_stars(
         &self,
         business_connection_id: BusinessConnectionId,
-        star_count: u32,
+        star_count: u64,
     ) -> ErasedRequest<'a, TransferBusinessAccountStars, Self::Err> {
         Requester::transfer_business_account_stars(self, business_connection_id, star_count).erase()
     }
@@ -2988,7 +2988,7 @@ where
         &self,
         user_id: UserId,
         score: u64,
-        chat_id: u32,
+        chat_id: ChatId,
         message_id: MessageId,
     ) -> ErasedRequest<'a, SetGameScore, Self::Err> {
         Requester::set_game_score(self, user_id, score, chat_id, message_id).erase()

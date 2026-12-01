@@ -85,12 +85,17 @@ fn codegen_payloads() {
             _ => "",
         };
 
+        let tg_method = method
+            .tg_method
+            .as_ref()
+            .map_or_else(String::new, |name| format!("    @[tg_method = {name:?}]\n"));
+
         let contents = format!(
             "\
 {uses}
 
 impl_payload! {{
-{multipart}{timeout_secs}{method_doc}
+{multipart}{timeout_secs}{tg_method}{method_doc}
     {derive}
     pub {Method} ({Method}Setters) => {return_ty} {{
 {required}{optional}

@@ -326,7 +326,7 @@ pub trait Requester {
     type SendPaidMedia: Request<Payload = SendPaidMedia, Err = Self::Err>;
 
     /// For Telegram documentation see [`SendPaidMedia`].
-    fn send_paid_media<C, M>(&self, chat_id: C, star_count: u32, media: M) -> Self::SendPaidMedia
+    fn send_paid_media<C, M>(&self, chat_id: C, star_count: u64, media: M) -> Self::SendPaidMedia
     where
         C: Into<Recipient>,
         M: IntoIterator<Item = InputPaidMedia>;
@@ -1554,7 +1554,7 @@ pub trait Requester {
         &self,
         user_id: UserId,
         month_count: u8,
-        star_count: u32,
+        star_count: u64,
     ) -> Self::GiftPremiumSubscription;
 
     type VerifyUser: Request<Payload = VerifyUser, Err = Self::Err>;
@@ -1687,7 +1687,7 @@ pub trait Requester {
     fn transfer_business_account_stars(
         &self,
         business_connection_id: BusinessConnectionId,
-        star_count: u32,
+        star_count: u64,
     ) -> Self::TransferBusinessAccountStars;
 
     type GetBusinessAccountGifts: Request<Payload = GetBusinessAccountGifts, Err = Self::Err>;
@@ -1914,7 +1914,7 @@ pub trait Requester {
         &self,
         user_id: UserId,
         score: u64,
-        chat_id: u32,
+        chat_id: ChatId,
         message_id: MessageId,
     ) -> Self::SetGameScore;
 

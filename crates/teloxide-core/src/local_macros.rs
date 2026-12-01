@@ -97,6 +97,9 @@ macro_rules! impl_payload {
             @[timeout_secs = $timeout_secs:ident]
         )?
         $(
+            @[tg_method = $tg_method:literal]
+        )?
+        $(
             #[ $($method_meta:tt)* ]
         )*
         $vi:vis $Method:ident ($Setters:ident) => $Ret:ty {
@@ -178,6 +181,7 @@ macro_rules! impl_payload {
             type Output = $Ret;
 
             const NAME: &'static str = stringify!($Method);
+            $(const TELEGRAM_METHOD: &'static str = $tg_method;)?
 
             $(
                 fn timeout_hint(&self) -> Option<std::time::Duration> {
@@ -624,10 +628,10 @@ macro_rules! requester_forward {
     (@method send_paid_media $body:ident $ty:ident) => {
         type SendPaidMedia = $ty![SendPaidMedia];
 
-        fn send_paid_media<C, M>(&self, chat_id: C, star_count: u32, media: M) -> Self::SendPaidMedia where C: Into<Recipient>,
+        fn send_paid_media<C, M>(&self, chat_id: C, star_count: u64, media: M) -> Self::SendPaidMedia where C: Into<Recipient>,
         M: IntoIterator<Item = InputPaidMedia> {
             let this = self;
-            $body!(send_paid_media this (chat_id: C, star_count: u32, media: M))
+            $body!(send_paid_media this (chat_id: C, star_count: u64, media: M))
         }
     };
     (@method send_media_group $body:ident $ty:ident) => {
@@ -1759,9 +1763,9 @@ macro_rules! requester_forward {
     (@method gift_premium_subscription $body:ident $ty:ident) => {
         type GiftPremiumSubscription = $ty![GiftPremiumSubscription];
 
-        fn gift_premium_subscription(&self, user_id: UserId, month_count: u8, star_count: u32) -> Self::GiftPremiumSubscription {
+        fn gift_premium_subscription(&self, user_id: UserId, month_count: u8, star_count: u64) -> Self::GiftPremiumSubscription {
             let this = self;
-            $body!(gift_premium_subscription this (user_id: UserId, month_count: u8, star_count: u32))
+            $body!(gift_premium_subscription this (user_id: UserId, month_count: u8, star_count: u64))
         }
     };
     (@method verify_user $body:ident $ty:ident) => {
@@ -1871,9 +1875,9 @@ macro_rules! requester_forward {
     (@method transfer_business_account_stars $body:ident $ty:ident) => {
         type TransferBusinessAccountStars = $ty![TransferBusinessAccountStars];
 
-        fn transfer_business_account_stars(&self, business_connection_id: BusinessConnectionId, star_count: u32) -> Self::TransferBusinessAccountStars {
+        fn transfer_business_account_stars(&self, business_connection_id: BusinessConnectionId, star_count: u64) -> Self::TransferBusinessAccountStars {
             let this = self;
-            $body!(transfer_business_account_stars this (business_connection_id: BusinessConnectionId, star_count: u32))
+            $body!(transfer_business_account_stars this (business_connection_id: BusinessConnectionId, star_count: u64))
         }
     };
     (@method get_business_account_gifts $body:ident $ty:ident) => {
@@ -2073,9 +2077,9 @@ macro_rules! requester_forward {
     (@method set_game_score $body:ident $ty:ident) => {
         type SetGameScore = $ty![SetGameScore];
 
-        fn set_game_score(&self, user_id: UserId, score: u64, chat_id: u32, message_id: MessageId) -> Self::SetGameScore {
+        fn set_game_score(&self, user_id: UserId, score: u64, chat_id: ChatId, message_id: MessageId) -> Self::SetGameScore {
             let this = self;
-            $body!(set_game_score this (user_id: UserId, score: u64, chat_id: u32, message_id: MessageId))
+            $body!(set_game_score this (user_id: UserId, score: u64, chat_id: ChatId, message_id: MessageId))
         }
     };
     (@method set_game_score_inline $body:ident $ty:ident) => {

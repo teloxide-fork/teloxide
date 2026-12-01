@@ -288,7 +288,7 @@ impl Requester for Bot {
 
     type SendPaidMedia = MultipartRequest<payloads::SendPaidMedia>;
 
-    fn send_paid_media<C, M>(&self, chat_id: C, star_count: u32, media: M) -> Self::SendPaidMedia
+    fn send_paid_media<C, M>(&self, chat_id: C, star_count: u64, media: M) -> Self::SendPaidMedia
     where
         C: Into<Recipient>,
         M: IntoIterator<Item = InputPaidMedia>,
@@ -1904,7 +1904,7 @@ impl Requester for Bot {
         &self,
         user_id: UserId,
         month_count: u8,
-        star_count: u32,
+        star_count: u64,
     ) -> Self::GiftPremiumSubscription {
         Self::GiftPremiumSubscription::new(
             self.clone(),
@@ -2083,7 +2083,7 @@ impl Requester for Bot {
     fn transfer_business_account_stars(
         &self,
         business_connection_id: BusinessConnectionId,
-        star_count: u32,
+        star_count: u64,
     ) -> Self::TransferBusinessAccountStars {
         Self::TransferBusinessAccountStars::new(
             self.clone(),
@@ -2376,7 +2376,7 @@ impl Requester for Bot {
         &self,
         user_id: UserId,
         score: u64,
-        chat_id: u32,
+        chat_id: ChatId,
         message_id: MessageId,
     ) -> Self::SetGameScore {
         Self::SetGameScore::new(
@@ -2797,6 +2797,98 @@ mod tests {
         let (_, headers, body) = rx.recv().unwrap();
         let parts = parse_multipart_parts(&headers, &body);
         assert_eq!(parts["suggested_post_parameters"], b"{}");
+    }
+
+    #[tokio::test]
+    async fn all_siblings_use_their_telegram_route() {
+        use std::{
+            io::{BufRead, BufReader, Write},
+            net::TcpListener,
+            time::Duration,
+        };
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let bot = Bot::new("route-token").set_api_url(
+            format!("http://{}/prefix/", listener.local_addr().unwrap()).parse().unwrap(),
+        );
+        let server = std::thread::spawn(move || {
+            for method in [
+                "EditMessageLiveLocation",
+                "EditMessageLiveLocation",
+                "StopMessageLiveLocation",
+                "StopMessageLiveLocation",
+                "EditMessageText",
+                "EditMessageText",
+                "EditMessageCaption",
+                "EditMessageCaption",
+                "EditMessageMedia",
+                "EditMessageMedia",
+                "EditMessageWidgetData",
+                "EditMessageWidgetData",
+                "EditMessageReplyMarkup",
+                "EditMessageReplyMarkup",
+                "SendGift",
+                "SendGift",
+                "SetGameScore",
+                "SetGameScore",
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+                let mut headers = BufReader::new(&mut stream);
+                let mut line = String::new();
+                headers.read_line(&mut line).unwrap();
+                assert_eq!(line, format!("POST /prefix/botroute-token/{method} HTTP/1.1\r\n"));
+                loop {
+                    line.clear();
+                    if headers.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let body = r#"{"ok":false,"description":"Unauthorized"}"#;
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let chat = ChatId(-1_000_000_000_001);
+        let msg = MessageId(7);
+        let user = UserId(42);
+        let media = || {
+            InputMedia::Photo(crate::types::InputMediaPhoto::new(InputFile::file_id("1".into())))
+        };
+        macro_rules! check {
+            ($call:expr) => {
+                assert!(matches!(
+                    $call.await,
+                    Err(crate::RequestError::Api(crate::ApiError::InvalidToken))
+                ));
+            };
+        }
+        tokio::time::timeout(Duration::from_secs(10), async {
+            check!(bot.edit_message_live_location(chat, msg, 1.0, 2.0));
+            check!(bot.edit_message_live_location_inline("inline", 1.0, 2.0));
+            check!(bot.stop_message_live_location(chat, msg));
+            check!(bot.stop_message_live_location_inline("inline"));
+            check!(bot.edit_message_text(chat, msg));
+            check!(bot.edit_message_text_inline("inline"));
+            check!(bot.edit_message_caption(chat, msg));
+            check!(bot.edit_message_caption_inline("inline"));
+            check!(bot.edit_message_media(chat, msg, media()));
+            check!(bot.edit_message_media_inline("inline", media()));
+            check!(bot.edit_message_widget_data(chat, msg));
+            check!(bot.edit_message_widget_data_inline("inline"));
+            check!(bot.edit_message_reply_markup(chat, msg));
+            check!(bot.edit_message_reply_markup_inline("inline"));
+            check!(bot.send_gift(user, GiftId("gift".into())));
+            check!(bot.send_gift_chat(chat, GiftId("gift".into())));
+            check!(bot.set_game_score(user, 42, chat, msg));
+            check!(bot.set_game_score_inline(user, 42, "inline"));
+        })
+        .await
+        .unwrap();
+        server.join().unwrap();
     }
 
     #[tokio::test]

@@ -252,7 +252,7 @@ impl Bot {
                 &client,
                 token.as_ref(),
                 reqwest::Url::clone(&*api_url),
-                P::NAME,
+                P::TELEGRAM_METHOD,
                 params,
                 timeout_hint,
             )
@@ -282,7 +282,7 @@ impl Bot {
                 &client,
                 token.as_ref(),
                 reqwest::Url::clone(&*api_url),
-                P::NAME,
+                P::TELEGRAM_METHOD,
                 params,
                 timeout_hint,
             )
@@ -312,7 +312,7 @@ impl Bot {
                 &client,
                 token.as_ref(),
                 reqwest::Url::clone(&*api_url),
-                P::NAME,
+                P::TELEGRAM_METHOD,
                 params,
                 timeout_hint,
             )

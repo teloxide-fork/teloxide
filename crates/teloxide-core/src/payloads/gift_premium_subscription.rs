@@ -14,7 +14,7 @@ impl_payload! {
             /// Number of months the Telegram Premium subscription will be active for the user; must be one of 3, 6, or 12
             pub month_count: u8,
             /// Number of Telegram Stars to pay for the Telegram Premium subscription; must be 1000 for 3 months, 1500 for 6 months, and 2500 for 12 months
-            pub star_count: u32,
+            pub star_count: u64,
         }
         optional {
             /// Text that will be shown along with the service message about the subscription; 0-128 characters

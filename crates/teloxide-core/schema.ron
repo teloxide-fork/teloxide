@@ -1779,7 +1779,7 @@ Schema(
                 ),
                 Param(
                     name: "star_count",
-                    ty: u32,
+                    ty: u64,
                     descr: Doc(md: "The number of Telegram Stars that must be paid to buy access to the media")
                 ),
                 Param(
@@ -2106,6 +2106,7 @@ Schema(
         ),
         Method(
             names: ("editMessageLiveLocationInline", "EditMessageLiveLocationInline", "edit_message_live_location_inline"),
+            tg_method: Some("EditMessageLiveLocation"),
             return_ty: True,
             doc: Doc(
                 md: "Use this method to edit live location messages. A location can be edited until its live_period expires or editing is explicitly disabled by a call to [stopMessageLiveLocation]. On success, True is returned.",
@@ -2207,6 +2208,7 @@ Schema(
         ),
         Method(
             names: ("stopMessageLiveLocationInline", "StopMessageLiveLocationInline", "stop_message_live_location_inline"),
+            tg_method: Some("StopMessageLiveLocation"),
             return_ty: True,
             doc: Doc(
                 md: "Use this method to edit live location messages. A location can be edited until its live_period expires or editing is explicitly disabled by a call to [stopMessageLiveLocation]. On success, True is returned.",
@@ -2684,7 +2686,7 @@ Schema(
                 Param(name: "media", ty: Option(RawTy("InputPollMedia")), descr: Doc(md: "Media added to the poll description")),
                 Param(
                     name: "open_period",
-                    ty: Option(u16),
+                    ty: Option(RawTy("Seconds")),
                     descr: Doc(md: "Amount of time in seconds the poll will be active after creation, 5-2628000. Can't be used together with close_date.")
                 ),
                 Param(
@@ -4716,6 +4718,7 @@ Schema(
         ),
         Method(
             names: ("editMessageTextInline", "EditMessageTextInline", "edit_message_text_inline"),
+            tg_method: Some("EditMessageText"),
             return_ty: True,
             doc: Doc(
                 md: "Use this method to edit text and [games] messages. On success, _True_ is returned. Note that business messages that were not sent by the bot and do not contain an inline keyboard can only be edited within **48 hours** from the time they were sent.",
@@ -4831,6 +4834,7 @@ Schema(
         ),
         Method(
             names: ("editMessageCaptionInline", "EditMessageCaptionInline", "edit_message_caption_inline"),
+            tg_method: Some("EditMessageCaption"),
             return_ty: True,
             doc: Doc(md: "Use this method to edit captions of messages. On success, _True_ is returned. Note that business messages that were not sent by the bot and do not contain an inline keyboard can only be edited within **48 hours** from the time they were sent."),
             tg_doc: "https://core.telegram.org/bots/api#editmessagecaption",
@@ -4916,6 +4920,7 @@ Schema(
         ),
         Method(
             names: ("editMessageMediaInline", "EditMessageMediaInline", "edit_message_media_inline"),
+            tg_method: Some("EditMessageMedia"),
             return_ty: True,
             doc: Doc(md: "Use this method to edit animation, audio, document, photo, or video messages, or to add media to text messages. If a message is a part of a message album, then it can be edited only to a photo or a video. Otherwise, message type can be changed arbitrarily. When inline message is edited, new file can't be uploaded. Use previously uploaded file via its file_id or specify a URL. On success, _True_ is returned. Note that business messages that were not sent by the bot and do not contain an inline keyboard can only be edited within **48 hours** from the time they were sent."),
             tg_doc: "https://core.telegram.org/bots/api#editmessagemedia",
@@ -4963,6 +4968,7 @@ Schema(
         ),
         Method(
             names: ("editMessageWidgetDataInline", "EditMessageWidgetDataInline", "edit_message_widget_data_inline"),
+            tg_method: Some("EditMessageWidgetData"),
             return_ty: True,
             doc: Doc(md: "Use this method to edit data of a widget in a message sent by the bot or via the bot (for inline bots). Public data of a shared widget can be changed at most once per second. On success, *True* is returned."),
             tg_doc: "https://core.telegram.org/bots/api#editmessagewidgetdata",
@@ -5021,6 +5027,7 @@ Schema(
         ),
         Method(
             names: ("editMessageReplyMarkupInline", "EditMessageReplyMarkupInline", "edit_message_reply_markup_inline"),
+            tg_method: Some("EditMessageReplyMarkup"),
             return_ty: True,
             doc: Doc(md: "Use this method to edit only the reply markup of messages. On success, _True_ is returned. Note that business messages that were not sent by the bot and do not contain an inline keyboard can only be edited within **48 hours** from the time they were sent."),
             tg_doc: "https://core.telegram.org/bots/api#editmessagereplymarkup",
@@ -5892,6 +5899,7 @@ Schema(
         ),
         Method(
             names: ("sendGiftChat", "SendGiftChat", "send_gift_chat"),
+            tg_method: Some("SendGift"),
             return_ty: True,
             doc: Doc(md: "Sends a gift to the given channel chat. The gift can't be converted to Telegram Stars by the receiver. Returns True on success."),
             sibling: Some("sendGift"),
@@ -5954,7 +5962,7 @@ Schema(
                 ),
                 Param(
                     name: "star_count",
-                    ty: u32,
+                    ty: u64,
                     descr: Doc(md: "Number of Telegram Stars to pay for the Telegram Premium subscription; must be 1000 for 3 months, 1500 for 6 months, and 2500 for 12 months")
                 ),
                 Param(
@@ -6286,7 +6294,7 @@ Schema(
                 ),
                 Param(
                     name: "star_count",
-                    ty: u32,
+                    ty: u64,
                     descr: Doc(md: "Number of Telegram Stars to transfer; 1-10000")
                 ),
             ]
@@ -6577,7 +6585,7 @@ Schema(
                 ),
                 Param(
                     name: "star_count",
-                    ty: Option(u32),
+                    ty: Option(u64),
                     descr: Doc(md: "The amount of Telegram Stars that will be paid for the upgrade from the business account balance. If `gift.prepaid_upgrade_star_count > 0`, then pass 0, otherwise, the _can_transfer_stars_ business bot right is required and `gift.upgrade_star_count` must be passed.")
                 ),
             ]
@@ -6608,7 +6616,7 @@ Schema(
                 ),
                 Param(
                     name: "star_count",
-                    ty: Option(u32),
+                    ty: Option(u64),
                     descr: Doc(md: "The amount of Telegram Stars that will be paid for the transfer from the business account balance. If positive, then the _can_transfer_stars_ business bot right is required")
                 ),
             ]
@@ -6855,7 +6863,7 @@ Schema(
                 ),
                 Param(
                     name: "max_tip_amount",
-                    ty: Option(u32),
+                    ty: Option(u64),
                     descr: Doc(
                         md: "The maximum accepted amount for tips in the smallest units of the currency (integer, **not** float/double). For example, for a maximum tip of `US$ 1.45` pass `max_tip_amount = 145`. See the exp parameter in [`currencies.json`], it shows the number of digits past the decimal point for each currency (2 for the majority of currencies). Defaults to 0",
                         md_links: {"`currencies.json`":"https://core.telegram.org/bots/payments/currencies.json"}
@@ -6863,7 +6871,7 @@ Schema(
                 ),
                 Param(
                     name: "suggested_tip_amounts",
-                    ty: Option(ArrayOf(u32)),
+                    ty: Option(ArrayOf(u64)),
                     descr: Doc(md: "A JSON-serialized array of suggested amounts of tips in the smallest units of the currency (integer, **not** float/double). At most 4 suggested tip amounts can be specified. The suggested tip amounts must be positive, passed in a strictly increased order and must not exceed _max_tip_amount_."),
                 ),
                 Param(
@@ -7038,7 +7046,7 @@ Schema(
                 ),
                 Param(
                     name: "max_tip_amount",
-                    ty: Option(u32),
+                    ty: Option(u64),
                     descr: Doc(
                         md: "The maximum accepted amount for tips in the smallest units of the currency (integer, **not** float/double). For example, for a maximum tip of `US$ 1.45` pass `max_tip_amount = 145`. See the exp parameter in [`currencies.json`], it shows the number of digits past the decimal point for each currency (2 for the majority of currencies). Defaults to 0",
                         md_links: {"`currencies.json`":"https://core.telegram.org/bots/payments/currencies.json"}
@@ -7046,7 +7054,7 @@ Schema(
                 ),
                 Param(
                     name: "suggested_tip_amounts",
-                    ty: Option(ArrayOf(u32)),
+                    ty: Option(ArrayOf(u64)),
                     descr: Doc(md: "A JSON-serialized array of suggested amounts of tips in the smallest units of the currency (integer, **not** float/double). At most 4 suggested tip amounts can be specified. The suggested tip amounts must be positive, passed in a strictly increased order and must not exceed _max_tip_amount_."),
                 ),
                 Param(
@@ -7368,7 +7376,7 @@ Schema(
                 ),
                 Param(
                     name: "chat_id",
-                    ty: u32,
+                    ty: RawTy("ChatId"),
                     descr: Doc(md: "Unique identifier for the target chat")
                 ),
                 Param(
@@ -7381,6 +7389,7 @@ Schema(
         ),
         Method(
             names: ("setGameScoreInline", "SetGameScoreInline", "set_game_score_inline"),
+            tg_method: Some("SetGameScore"),
             return_ty: True,
             doc: Doc(md: "Use this method to set the score of the specified user in a game. On success, returns _True_. Returns an error, if the new score is not greater than the user's current score in the chat and force is False."),
             tg_doc: "https://core.telegram.org/bots/api#setgamescore",
