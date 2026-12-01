@@ -1,15 +1,15 @@
 This document describes breaking changes of `teloxide` crate, as well as the ways to update code.
 Note that the list of required changes is not fully exhaustive and it may lack something in rare cases.
 
-## unreleased
+## 0.18 -> 0.19
 
 ### teloxide
 
-`MessageFilterExt::filter_reply_to_message` now provides the replied-to message as the `teloxide::dispatching::ReplyToMessage` newtype instead of a plain `Message` (which used to override the original message). Both are now available:
+`ErrorHandler::handle_error` and error-handler closures now take a second `DependencyMap` argument with the dispatcher's dependencies (it may be empty). Custom handlers must accept it:
 
 ```diff
--async fn handler(bot: Bot, replied: Message) -> ResponseResult<()> {
-+async fn handler(bot: Bot, msg: Message, ReplyToMessage(replied): ReplyToMessage) -> ResponseResult<()> {
+-async fn report_error(error: RequestError) {
++async fn report_error(error: RequestError, deps: DependencyMap) {
 ```
 
 ### teloxide-core
@@ -39,6 +39,19 @@ Expandable rich quotations now contain `blocks` rather than `text`. For a text-o
 ```
 
 For received quotations, inspect `RichBlockExpandableBlockQuotation::blocks`; the type no longer implements `Eq` or `Hash`. When constructing `WriteAccessAllowed` directly, set `inviter: None` if there is no bot-owner invitation.
+
+## 0.17 -> 0.18
+
+### teloxide
+
+`MessageFilterExt::filter_reply_to_message` now provides the replied-to message as the `teloxide::dispatching::ReplyToMessage` newtype instead of a plain `Message` (which used to override the original message). Both are now available:
+
+```diff
+-async fn handler(bot: Bot, replied: Message) -> ResponseResult<()> {
++async fn handler(bot: Bot, msg: Message, ReplyToMessage(replied): ReplyToMessage) -> ResponseResult<()> {
+```
+
+### teloxide-core
 
 TBA 10.3 replaced the `receiver_user_id` and `callback_query_id` parameters on ephemeral-message send methods with `EphemeralMessageParameters`:
 
