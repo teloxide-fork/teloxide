@@ -9,7 +9,7 @@ fn exact<T: Serialize + DeserializeOwned>(fixture: &Value) -> T {
 }
 
 fn chat() -> Value {
-    json!({"type":"private","id":1,"first_name":"Test"})
+    json!({"type":"private","id":1,"first_name":"Test","last_name":null,"username":null})
 }
 
 fn user(id: u64) -> Value {
