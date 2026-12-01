@@ -3,7 +3,7 @@ use crate::{
         dialogue::{GetChatId, Storage},
         DpHandlerDescription,
     },
-    types::{Me, Message},
+    types::{BotFullInfo, Message},
     utils::command::BotCommands,
 };
 use dptree::Handler;
@@ -17,7 +17,7 @@ pub trait HandlerExt<Output> {
     /// ## Dependency requirements
     ///
     ///  - [`crate::types::Message`]
-    ///  - [`crate::types::Me`]
+    ///  - [`crate::types::BotFullInfo`]
     #[must_use]
     fn filter_command<C>(self) -> Self
     where
@@ -29,7 +29,7 @@ pub trait HandlerExt<Output> {
     /// ## Dependency requirements
     ///
     ///  - [`crate::types::Message`]
-    ///  - [`crate::types::Me`]
+    ///  - [`crate::types::BotFullInfo`]
     #[must_use]
     fn filter_mention_command<C>(self) -> Self
     where
@@ -105,16 +105,16 @@ where
 /// ## Dependency requirements
 ///
 ///  - [`crate::types::Message`]
-///  - [`crate::types::Me`]
+///  - [`crate::types::BotFullInfo`]
 #[must_use]
 pub fn filter_command<C, Output>() -> Handler<'static, Output, DpHandlerDescription>
 where
     C: BotCommands + Send + Sync + 'static,
     Output: Send + Sync + 'static,
 {
-    dptree::filter_map(move |message: Message, me: Me| {
-        let bot_name = me.user.username.expect("Bots must have a username");
-        message.text().or_else(|| message.caption()).and_then(|text| C::parse(text, &bot_name).ok())
+    dptree::filter_map(move |message: Message, me: BotFullInfo| {
+        let text = message.text().or_else(|| message.caption())?;
+        parse_for_bot::<C>(text, &me)
     })
 }
 
@@ -129,27 +129,28 @@ where
 /// ## Dependency requirements
 ///
 ///  - [`crate::types::Message`]
-///  - [`crate::types::Me`]
+///  - [`crate::types::BotFullInfo`]
 #[must_use]
 pub fn filter_mention_command<C, Output>() -> Handler<'static, Output, DpHandlerDescription>
 where
     C: BotCommands + Send + Sync + 'static,
     Output: Send + Sync + 'static,
 {
-    dptree::filter_map(move |message: Message, me: Me| {
-        let bot_name = me.user.username.expect("Bots must have a username");
-
-        let text_or_caption = message.text().or_else(|| message.caption());
-        let command = text_or_caption.and_then(|text| C::parse(text, &bot_name).ok());
-        // If the parsing succeeds with a bot_name,
-        // but fails without - there is a mention
-        let is_username_required =
-            text_or_caption.and_then(|text| C::parse(text, "").ok()).is_none();
-
-        if !is_username_required {
+    dptree::filter_map(move |message: Message, me: BotFullInfo| {
+        let text = message.text().or_else(|| message.caption())?;
+        // If the parsing succeeds with a bot name but fails without it,
+        // the command mentions this bot.
+        if C::parse(text, "").is_ok() {
             return None;
         }
-        command
+        parse_for_bot::<C>(text, &me)
+    })
+}
+
+fn parse_for_bot<C: BotCommands>(text: &str, me: &BotFullInfo) -> Option<C> {
+    // Bots can have multiple active usernames or no primary username.
+    C::parse(text, me.username.as_deref().unwrap_or_default()).ok().or_else(|| {
+        me.active_usernames.as_ref()?.iter().find_map(|username| C::parse(text, username).ok())
     })
 }
 
@@ -160,8 +161,8 @@ mod tests {
     use chrono::DateTime;
     use dptree::deps;
     use teloxide_core::types::{
-        Chat, ChatId, ChatKind, ChatPrivate, LinkPreviewOptions, Me, MediaKind, MediaText, Message,
-        MessageCommon, MessageId, MessageKind, Update, UpdateId, UpdateKind, User, UserId,
+        BotFullInfo, Chat, ChatId, ChatKind, ChatPrivate, LinkPreviewOptions, MediaKind, MediaText,
+        Message, MessageCommon, MessageId, MessageKind, Update, UpdateId, UpdateKind, User, UserId,
     };
 
     use super::HandlerExt;
@@ -190,11 +191,6 @@ mod tests {
                     language_code: Some(String::from("en")),
                     is_premium: false,
                     added_to_attachment_menu: false,
-                    has_topics_enabled: false,
-                    allows_users_to_create_topics: false,
-                    can_manage_bots: false,
-                    supports_guest_queries: false,
-                    supports_join_request_queries: None,
                 }),
                 sender_chat: None,
                 is_topic_message: false,
@@ -251,23 +247,21 @@ mod tests {
         }
     }
 
-    fn make_me() -> Me {
-        Me {
-            user: User {
-                id: UserId(42),
-                is_bot: true,
-                first_name: "First".to_owned(),
-                last_name: None,
-                username: Some("SomethingSomethingBot".to_owned()),
-                language_code: None,
-                is_premium: false,
-                added_to_attachment_menu: false,
-                has_topics_enabled: false,
-                allows_users_to_create_topics: false,
-                can_manage_bots: false,
-                supports_guest_queries: false,
-                supports_join_request_queries: None,
-            },
+    fn make_me() -> BotFullInfo {
+        BotFullInfo {
+            id: UserId(42),
+            is_bot: teloxide_core::types::True,
+            first_name: "First".to_owned(),
+            username: Some("SomethingSomethingBot".to_owned()),
+            active_usernames: Some(vec!["OtherActiveBot".to_owned()]),
+            inline_query_placeholder: None,
+            needs_inline_query_location: false,
+            has_topics_enabled: false,
+            allows_users_to_create_topics: false,
+            has_topic_sidebar: false,
+            can_manage_bots: false,
+            supports_guest_queries: false,
+            supports_join_request_queries: false,
             can_join_groups: false,
             can_read_all_group_messages: false,
             supports_inline_queries: false,
@@ -282,7 +276,11 @@ mod tests {
             .branch(Update::filter_message().filter_command::<Cmd>().endpoint(|| async {}));
         let me = make_me();
 
-        let update = make_update("/test@".to_owned() + me.username());
+        let update = make_update("/test@".to_owned() + me.username().unwrap());
+        let result = h.dispatch(deps![update, me.clone()]).await;
+        assert!(result.is_break());
+
+        let update = make_update("/test@OtherActiveBot".to_owned());
         let result = h.dispatch(deps![update, me.clone()]).await;
         assert!(result.is_break());
 
@@ -301,7 +299,7 @@ mod tests {
             .branch(Update::filter_message().filter_mention_command::<Cmd>().endpoint(|| async {}));
         let me = make_me();
 
-        let update = make_update("/test@".to_owned() + me.username());
+        let update = make_update("/test@".to_owned() + me.username().unwrap());
         let result = h.dispatch(deps![update, me.clone()]).await;
         assert!(result.is_break());
 
@@ -312,5 +310,27 @@ mod tests {
         let update = make_update("/test".to_owned());
         let result = h.dispatch(deps![update, me.clone()]).await;
         assert!(result.is_continue());
+    }
+
+    #[tokio::test]
+    async fn command_filters_without_primary_username() {
+        let command = dptree::entry()
+            .branch(Update::filter_message().filter_command::<Cmd>().endpoint(|| async {}));
+        let mention = dptree::entry()
+            .branch(Update::filter_message().filter_mention_command::<Cmd>().endpoint(|| async {}));
+        let mut me = make_me();
+        me.username = None;
+        for (text, is_command, is_mention) in [
+            ("/test", true, false),
+            ("/test@OtherActiveBot", true, true),
+            ("/test@UnknownBot", false, false),
+        ] {
+            let update = make_update(text.to_owned());
+            assert_eq!(
+                command.dispatch(deps![update.clone(), me.clone()]).await.is_break(),
+                is_command
+            );
+            assert_eq!(mention.dispatch(deps![update, me.clone()]).await.is_break(), is_mention);
+        }
     }
 }

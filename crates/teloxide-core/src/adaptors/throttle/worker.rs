@@ -401,6 +401,7 @@ mod tests {
 
     use crate::{
         adaptors::throttle::{channel, worker::*, Throttle, ThrottlingRequest},
+        payloads::SendMessageSetters,
         requests::{Request, Requester},
         types::ChatId,
         Bot,
@@ -643,7 +644,7 @@ mod tests {
         }));
         let (tx, mut rx) = mpsc::channel(1);
         let request = ThrottlingRequest {
-            request: Arc::new(api.bot.send_message(ChatId(1), "test")),
+            request: Arc::new(api.bot.send_message("test").chat_id(ChatId(1))),
             chat_id: |_| CHAT,
             worker: tx,
         };

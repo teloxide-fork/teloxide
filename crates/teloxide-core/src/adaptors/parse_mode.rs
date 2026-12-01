@@ -10,7 +10,8 @@ use crate::{
         EditMessageText, EditMessageTextInline, EditStory, GiftPremiumSubscription, PostStory,
         SavePreparedInlineMessage, SendAnimation, SendAudio, SendChecklist, SendDocument, SendGift,
         SendGiftChat, SendLivePhoto, SendMediaGroup, SendMessage, SendMessageDraft, SendPaidMedia,
-        SendPhoto, SendPoll, SendVideo, SendVoice,
+        SendPhoto, SendPoll, SendSharedWidget, SendVideo, SendVoice, SendWidget, VerifyChat,
+        VerifyUser,
     },
     prelude::Requester,
     requests::{HasPayload, Output, Request},
@@ -145,6 +146,10 @@ where
     B::SendDocument: Clone,
     B::SendAnimation: Clone,
     B::SendVoice: Clone,
+    B::SendWidget: Clone,
+    B::SendSharedWidget: Clone,
+    B::VerifyUser: Clone,
+    B::VerifyChat: Clone,
     B::EditMessageText: Clone,
     B::EditMessageTextInline: Clone,
     B::EditMessageCaption: Clone,
@@ -181,6 +186,10 @@ where
         send_document,
         send_animation,
         send_voice,
+        send_shared_widget,
+        send_widget,
+        verify_chat,
+        verify_user,
         send_poll,
         send_checklist,
         edit_message_text,
@@ -214,6 +223,13 @@ where
         replace_managed_bot_token,
         save_prepared_keyboard_button,
         get_me,
+        get_chat_share_theme_backdrops,
+        answer_widget_query,
+        get_unique_gift,
+        delete_business_account_gift,
+        edit_message_widget_data,
+        edit_message_widget_data_inline,
+        edit_shared_widget_data,
         log_out,
         close,
         get_updates,
@@ -290,6 +306,7 @@ where
         set_my_commands,
         get_business_connection,
         get_my_commands,
+        set_my_settings,
         set_my_name,
         get_my_name,
         set_my_description,
@@ -329,8 +346,6 @@ where
         set_sticker_keywords,
         set_sticker_mask_position,
         get_available_gifts,
-        verify_user,
-        verify_chat,
         remove_user_verification,
         remove_chat_verification,
         read_business_message,
@@ -435,6 +450,25 @@ impl_visit_parse_modes! {
     EditStory => [parse_mode],
 }
 
+macro_rules! impl_visit_if_no_entities {
+    ($($ty:ty: $mode:ident, $entities:ident;)*) => {
+        $(impl VisitParseModes for $ty {
+            fn visit_parse_modes(&mut self, mut visitor: impl FnMut(&mut Option<ParseMode>)) {
+                if self.$entities.is_none() {
+                    visitor(&mut self.$mode);
+                }
+            }
+        })*
+    };
+}
+
+impl_visit_if_no_entities! {
+    SendWidget: parse_mode, caption_entities;
+    SendSharedWidget: parse_mode, caption_entities;
+    VerifyUser: custom_description_parse_mode, custom_description_entities;
+    VerifyChat: custom_description_parse_mode, custom_description_entities;
+}
+
 impl VisitParseModes for SendPoll {
     fn visit_parse_modes(&mut self, mut visitor: impl FnMut(&mut Option<ParseMode>)) {
         if self.question_entities.is_none() {
@@ -524,6 +558,44 @@ fn visit_parse_modes_in_inline_query_result(
     visitor: &mut impl FnMut(&mut Option<ParseMode>),
 ) {
     use InlineQueryResult::*;
+
+    let content = match result {
+        CachedAudio(r) => r.input_message_content.as_mut(),
+        CachedDocument(r) => r.input_message_content.as_mut(),
+        CachedGif(r) => r.input_message_content.as_mut(),
+        CachedMpeg4Gif(r) => r.input_message_content.as_mut(),
+        CachedPhoto(r) => r.input_message_content.as_mut(),
+        CachedVideo(r) => r.input_message_content.as_mut(),
+        CachedVoice(r) => r.input_message_content.as_mut(),
+        Audio(r) => r.input_message_content.as_mut(),
+        Document(r) => r.input_message_content.as_mut(),
+        Gif(r) => r.input_message_content.as_mut(),
+        Mpeg4Gif(r) => r.input_message_content.as_mut(),
+        Photo(r) => r.input_message_content.as_mut(),
+        Video(r) => r.input_message_content.as_mut(),
+        Voice(r) => r.input_message_content.as_mut(),
+        CachedSticker(r) => r.input_message_content.as_mut(),
+        Article(r) => Some(&mut r.input_message_content),
+        Contact(r) => r.input_message_content.as_mut(),
+        Location(r) => r.input_message_content.as_mut(),
+        Venue(r) => r.input_message_content.as_mut(),
+        Game(_) => None,
+    };
+    match content {
+        Some(InputMessageContent::Widget(content)) => {
+            if content.caption_entities.is_none() {
+                visitor(&mut content.parse_mode);
+            }
+            return;
+        }
+        Some(InputMessageContent::SharedWidget(content)) => {
+            if content.caption_entities.is_none() {
+                visitor(&mut content.parse_mode);
+            }
+            return;
+        }
+        _ => {}
+    }
 
     let parse_mode = match result {
         // Simply contain `parse_mode`

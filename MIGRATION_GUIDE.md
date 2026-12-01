@@ -1,7 +1,46 @@
 This document describes breaking changes of `teloxide` crate, as well as the ways to update code.
 Note that the list of required changes is not fully exhaustive and it may lack something in rare cases.
 
-## unreleased
+## 0.18 -> 0.19
+
+### teloxide
+
+`ErrorHandler::handle_error` and error-handler closures now take a second `DependencyMap` argument with the dispatcher's dependencies (it may be empty). Custom handlers must accept it:
+
+```diff
+-async fn report_error(error: RequestError) {
++async fn report_error(error: RequestError, deps: DependencyMap) {
+```
+
+### teloxide-core
+
+`post_story`, `edit_story`, and `replace_sticker_in_set` now return multipart requests. In explicit request type annotations, replace `JsonRequest` with `MultipartRequest` for these methods. Handle the new fallback variants in exhaustive matches on `MessageEntityKind`, `InlineKeyboardButtonKind`, `ButtonStyle`, and `UniqueGiftOrigin`.
+
+Bot API 10.4 makes `chat_id` optional on `send_message`, `send_rich_message`, `send_animation`, `send_audio`, `send_contact`, `send_document`, `send_live_photo`, `send_location`, `send_photo`, `send_sticker`, `send_venue`, `send_video`, `send_video_note`, and `send_voice`. Move the chat from the constructor to the `.chat_id(...)` setter (available via `prelude::*`). These payloads now store `Option<Recipient>`.
+
+```diff
+-bot.send_message(chat_id, "Hello").await?;
++bot.send_message("Hello").chat_id(chat_id).await?;
+```
+
+You still need a chat for normal sends. To reply ephemerally to a callback query, use `EphemeralMessageParameters::from_callback_query(query_id)` and omit the chat and recipient. If you construct `EphemeralMessageParameters` directly, wrap an explicit `receiver_user_id` in `Some(...)`; `EphemeralMessageParameters::new(user_id)` is unchanged.
+
+`ChatFullInfo`, `TextQuote`, and `ReplyParameters` now have additional optional fields. Set the new fields to `None` in exhaustive struct literals if unused. Update exhaustive matches for the new widget, TON, rich text, and service message variants.
+
+Bot API 10.5 returns `BotFullInfo` from `get_me` (the dispatcher also provides it to handlers). `Me` is an alias, but it no longer wraps or dereferences to `User`. Access `id`, `first_name`, and `username` directly instead of through `.user`; `username()`, `mention()`, and `tme_url()` now return `Option` and fall back to an active username if there is no primary one. Bot-only settings formerly in `User` now live on `BotFullInfo`; remove those fields from `User` struct literals.
+
+Expandable rich quotations now contain `blocks` rather than `text`. For a text-only quotation, wrap the text in a paragraph:
+
+```diff
+-InputRichBlockExpandableBlockQuotation::new(text)
++InputRichBlockExpandableBlockQuotation::new(vec![
++    InputRichBlock::Paragraph(InputRichBlockParagraph::new(text)),
++])
+```
+
+For received quotations, inspect `RichBlockExpandableBlockQuotation::blocks`; the type no longer implements `Eq` or `Hash`. When constructing `WriteAccessAllowed` directly, set `inviter: None` if there is no bot-owner invitation.
+
+## 0.17 -> 0.18
 
 ### teloxide
 

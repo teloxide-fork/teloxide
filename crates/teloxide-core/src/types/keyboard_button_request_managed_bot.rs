@@ -13,7 +13,9 @@ pub struct KeyboardButtonRequestManagedBot {
     /// The suggested name for the bot.
     pub suggested_name: Option<String>,
 
-    /// The suggested username for the bot.
+    /// The suggested username. It normally ends in `bot`. Telegram Premium
+    /// users can instead choose a secondary username ending in `agent`, `ai`,
+    /// `app`, `game`, or `gay`; Telegram assigns the primary username.
     pub suggested_username: Option<String>,
 }
 

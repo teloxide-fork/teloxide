@@ -1,8 +1,10 @@
 use serde::{Deserialize, Serialize};
 
+use crate::types::User;
+
 /// This object represents a service message about a user allowing a bot to
 /// write messages after adding the bot to the attachment menu or launching a
-/// Web App from a link.
+/// Web App from a link, or after being invited by the bot owner.
 ///
 /// [The official docs](https://core.telegram.org/bots/api#writeaccessallowed).
 #[serde_with::skip_serializing_none]
@@ -17,4 +19,24 @@ pub struct WriteAccessAllowed {
     /// `true`, if the access was granted when the bot was added to the
     /// attachment or side menu
     pub from_attachment_menu: Option<bool>,
+    /// The bot owner, if they invited the user via a `https://t.me/botinvite/<bot_username>` link.
+    pub inviter: Option<User>,
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::types::{Message, UserId};
+
+    #[test]
+    fn bot_owner_invitation_is_a_mentioned_user() {
+        let message: Message = serde_json::from_str(
+            r#"{
+            "message_id": 1, "date": 0,
+            "chat": {"id": 1, "type": "private"},
+            "write_access_allowed": {"inviter": {"id": 2, "is_bot": false, "first_name": "Owner"}}
+        }"#,
+        )
+        .unwrap();
+        assert_eq!(message.mentioned_users().map(|user| user.id).collect::<Vec<_>>(), [UserId(2)]);
+    }
 }

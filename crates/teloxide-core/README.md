@@ -12,7 +12,7 @@
     <img src="https://img.shields.io/badge/license-MIT-blue.svg">
   </a>
   <a href="https://core.telegram.org/bots/api">
-    <img src="https://img.shields.io/badge/API%20coverage-Up%20to%2010.3%20(inclusively)-green.svg">
+    <img src="https://img.shields.io/badge/API%20coverage-Up%20to%2010.5%20(inclusively)-green.svg">
   </a>
   <a href="https://crates.io/crates/teloxide-fork-core">
     <img src="https://img.shields.io/crates/v/teloxide-fork-core.svg">
@@ -27,7 +27,7 @@
 ```toml
 teloxide-core = { package = "teloxide-fork-core", version = "0.14.0" }
 ```
-_Compiler support: requires rustc 1.88+_.
+_Compiler support: requires rustc 1.89+_.
 
 [`teloxide`]: https://docs.rs/teloxide-fork
 [Telegram Bot API]: https://core.telegram.org/bots/api

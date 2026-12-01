@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::types::MessageEntity;
+use crate::types::{MessageEntity, RichText};
 
 /// This object contains information about the quoted part of a message that is
 /// replied to by the given message.
@@ -15,6 +15,9 @@ pub struct TextQuote {
     /// _custom_emoji_ entities are kept in quotes.
     #[serde(default)]
     pub entities: Vec<MessageEntity>,
+    /// Rich text of the quote, if it was chosen from a rich message.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rich_texts: Option<Vec<RichText>>,
     /// Approximate quote position in the original message in UTF-16 code units
     /// as specified by the sender
     pub position: u32,

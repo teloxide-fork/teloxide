@@ -1,4 +1,8 @@
-use std::{future::IntoFuture, pin::Pin, sync::Arc};
+use std::{
+    future::IntoFuture,
+    pin::Pin,
+    sync::{Arc, RwLock},
+};
 
 use futures::{
     future,
@@ -11,18 +15,34 @@ use url::Url;
 
 use crate::{
     payloads::GetMe,
-    requests::{HasPayload, Request, Requester},
+    requests::{HasPayload, Output, Request, Requester},
     types::*,
 };
 
 /// `get_me` cache.
 ///
-/// Bot's user is hardly ever changed, so sometimes it's reasonable to cache
-/// response from `get_me` method.
+/// Successful bot settings and profile changes made through this adaptor
+/// invalidate the cache shared by its clones. Use [`clear`](Self::clear) to
+/// refresh this handle after a change made outside the adaptor.
 #[derive(Clone, Debug)]
 pub struct CacheMe<B> {
     bot: B,
-    me: Arc<OnceCell<Me>>,
+    me: Arc<MeCache>,
+}
+
+// Rotate the cell on invalidation: a getMe already in flight can finish, but
+// it cannot populate the new cache with old data.
+#[derive(Debug, Default)]
+struct MeCache(RwLock<Arc<OnceCell<BotFullInfo>>>);
+
+impl MeCache {
+    fn current(&self) -> Arc<OnceCell<BotFullInfo>> {
+        Arc::clone(&self.0.read().unwrap_or_else(|err| err.into_inner()))
+    }
+
+    fn invalidate(&self) {
+        *self.0.write().unwrap_or_else(|err| err.into_inner()) = Arc::default();
+    }
 }
 
 impl<B> CacheMe<B> {
@@ -32,7 +52,7 @@ impl<B> CacheMe<B> {
     ///
     /// [`RequesterExt::cache_me`]: crate::requests::RequesterExt::cache_me
     pub fn new(bot: B) -> CacheMe<B> {
-        Self { bot, me: Arc::new(OnceCell::new()) }
+        Self { bot, me: Arc::default() }
     }
 
     /// Allows to access inner bot
@@ -49,10 +69,11 @@ impl<B> CacheMe<B> {
     ///
     /// Returns cached response from `get_me`, if it was cached.
     ///
-    /// Note: internally this uses [`Arc::make_mut`] so this will **not**
-    /// clear cache of clones of self.
-    pub fn clear(&mut self) -> Option<Me> {
-        Arc::make_mut(&mut self.me).take()
+    /// This detaches this handle; it does not clear the cache of other clones.
+    pub fn clear(&mut self) -> Option<BotFullInfo> {
+        let previous = self.me.current().get().cloned();
+        self.me = Arc::default();
+        previous
     }
 }
 
@@ -77,16 +98,55 @@ where
     type GetMe = CachedMeRequest<B::GetMe>;
 
     fn get_me(&self) -> Self::GetMe {
-        match self.me.get() {
-            Some(me) => CachedMeRequest(Inner::Ready(me.clone()), GetMe::new()),
-            None => CachedMeRequest(
-                Inner::Pending(self.bot.get_me(), Arc::clone(&self.me)),
-                GetMe::new(),
-            ),
-        }
+        CachedMeRequest(self.bot.get_me(), Arc::clone(&self.me))
+    }
+
+    type SetMySettings = InvalidateMeRequest<B::SetMySettings>;
+
+    fn set_my_settings(&self) -> Self::SetMySettings {
+        InvalidateMeRequest(self.bot.set_my_settings(), Arc::clone(&self.me))
+    }
+
+    type SetMyName = InvalidateMeRequest<B::SetMyName>;
+
+    fn set_my_name(&self) -> Self::SetMyName {
+        InvalidateMeRequest(self.bot.set_my_name(), Arc::clone(&self.me))
+    }
+
+    type SetMyDescription = InvalidateMeRequest<B::SetMyDescription>;
+
+    fn set_my_description(&self) -> Self::SetMyDescription {
+        InvalidateMeRequest(self.bot.set_my_description(), Arc::clone(&self.me))
+    }
+
+    type SetMyShortDescription = InvalidateMeRequest<B::SetMyShortDescription>;
+
+    fn set_my_short_description(&self) -> Self::SetMyShortDescription {
+        InvalidateMeRequest(self.bot.set_my_short_description(), Arc::clone(&self.me))
+    }
+
+    type SetMyProfilePhoto = InvalidateMeRequest<B::SetMyProfilePhoto>;
+
+    fn set_my_profile_photo(&self, photo: InputProfilePhoto) -> Self::SetMyProfilePhoto {
+        InvalidateMeRequest(self.bot.set_my_profile_photo(photo), Arc::clone(&self.me))
+    }
+
+    type RemoveMyProfilePhoto = InvalidateMeRequest<B::RemoveMyProfilePhoto>;
+
+    fn remove_my_profile_photo(&self) -> Self::RemoveMyProfilePhoto {
+        InvalidateMeRequest(self.bot.remove_my_profile_photo(), Arc::clone(&self.me))
     }
 
     requester_forward! {
+        send_widget,
+        send_shared_widget,
+        get_chat_share_theme_backdrops,
+        answer_widget_query,
+        get_unique_gift,
+        delete_business_account_gift,
+        edit_message_widget_data,
+        edit_message_widget_data_inline,
+        edit_shared_widget_data,
         log_out,
         close,
         get_updates,
@@ -182,11 +242,8 @@ where
         set_my_commands,
         get_business_connection,
         get_my_commands,
-        set_my_name,
         get_my_name,
-        set_my_description,
         get_my_description,
-        set_my_short_description,
         get_my_short_description,
         set_chat_menu_button,
         get_chat_menu_button,
@@ -255,8 +312,6 @@ where
         get_user_gifts,
         get_user_profile_audios,
         get_chat_gifts,
-        set_my_profile_photo,
-        remove_my_profile_photo,
         convert_gift_to_stars,
         upgrade_gift,
         transfer_gift,
@@ -292,12 +347,7 @@ download_forward! {
 }
 
 #[must_use = "Requests are lazy and do nothing unless sent"]
-pub struct CachedMeRequest<R: Request<Payload = GetMe>>(Inner<R>, GetMe);
-
-enum Inner<R: Request<Payload = GetMe>> {
-    Ready(Me),
-    Pending(R, Arc<OnceCell<Me>>),
-}
+pub struct CachedMeRequest<R: Request<Payload = GetMe>>(R, Arc<MeCache>);
 
 impl<R> Request for CachedMeRequest<R>
 where
@@ -308,21 +358,19 @@ where
     type SendRef = SendRef<R>;
 
     fn send(self) -> Self::Send {
-        let fut = match self.0 {
-            Inner::Ready(me) => future::Either::Left(ok(me)),
-            Inner::Pending(req, cell) => future::Either::Right(Init(req.send(), cell)),
-        };
-        Send(fut)
+        let cell = self.1.current();
+        Send(match cell.get() {
+            Some(me) => future::Either::Left(ok(me.clone())),
+            None => future::Either::Right(Init(self.0.send(), cell)),
+        })
     }
 
     fn send_ref(&self) -> Self::SendRef {
-        let fut = match &self.0 {
-            Inner::Ready(me) => future::Either::Left(ok(me.clone())),
-            Inner::Pending(req, cell) => {
-                future::Either::Right(Init(req.send_ref(), Arc::clone(cell)))
-            }
-        };
-        SendRef(fut)
+        let cell = self.1.current();
+        SendRef(match cell.get() {
+            Some(me) => future::Either::Left(ok(me.clone())),
+            None => future::Either::Right(Init(self.0.send_ref(), cell)),
+        })
     }
 }
 
@@ -330,16 +378,16 @@ impl<R: Request<Payload = GetMe>> HasPayload for CachedMeRequest<R> {
     type Payload = GetMe;
 
     fn payload_mut(&mut self) -> &mut Self::Payload {
-        &mut self.1
+        self.0.payload_mut()
     }
 
     fn payload_ref(&self) -> &Self::Payload {
-        &self.1
+        self.0.payload_ref()
     }
 }
 
 impl<R: Request<Payload = GetMe>> IntoFuture for CachedMeRequest<R> {
-    type Output = Result<Me, R::Err>;
+    type Output = Result<BotFullInfo, R::Err>;
     type IntoFuture = Send<R>;
 
     fn into_future(self) -> Self::IntoFuture {
@@ -347,15 +395,15 @@ impl<R: Request<Payload = GetMe>> IntoFuture for CachedMeRequest<R> {
     }
 }
 
-type ReadyMe<Err> = Ready<Result<Me, Err>>;
+type ReadyMe<Err> = Ready<Result<BotFullInfo, Err>>;
 
 #[pin_project::pin_project]
 pub struct Send<R: Request<Payload = GetMe>>(
-    #[pin] future::Either<ReadyMe<R::Err>, Init<R::Send, Me>>,
+    #[pin] future::Either<ReadyMe<R::Err>, Init<R::Send, BotFullInfo>>,
 );
 
 impl<R: Request<Payload = GetMe>> Future for Send<R> {
-    type Output = Result<Me, R::Err>;
+    type Output = Result<BotFullInfo, R::Err>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.project();
@@ -365,11 +413,11 @@ impl<R: Request<Payload = GetMe>> Future for Send<R> {
 
 #[pin_project::pin_project]
 pub struct SendRef<R: Request<Payload = GetMe>>(
-    #[pin] future::Either<ReadyMe<R::Err>, Init<R::SendRef, Me>>,
+    #[pin] future::Either<ReadyMe<R::Err>, Init<R::SendRef, BotFullInfo>>,
 );
 
 impl<R: Request<Payload = GetMe>> Future for SendRef<R> {
-    type Output = Result<Me, R::Err>;
+    type Output = Result<BotFullInfo, R::Err>;
 
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
         let this = self.project();
@@ -389,5 +437,165 @@ impl<F: Future<Output = Result<T, E>>, T: Clone, E> Future for Init<F, T> {
             Poll::Ready(Ok(ok)) => Poll::Ready(Ok(this.1.get_or_init(|| ok).clone())),
             poll @ Poll::Ready(_) | poll @ Poll::Pending => poll,
         }
+    }
+}
+
+/// A bot-profile request that invalidates cached bot info after success.
+#[derive(Clone)]
+#[must_use = "Requests are lazy and do nothing unless sent"]
+pub struct InvalidateMeRequest<R>(R, Arc<MeCache>);
+
+impl<R: Request> Request for InvalidateMeRequest<R> {
+    type Err = R::Err;
+    type Send = InvalidateMe<R::Send>;
+    type SendRef = InvalidateMe<R::SendRef>;
+
+    fn send(self) -> Self::Send {
+        InvalidateMe(self.0.send(), self.1)
+    }
+
+    fn send_ref(&self) -> Self::SendRef {
+        InvalidateMe(self.0.send_ref(), Arc::clone(&self.1))
+    }
+}
+
+impl<R: Request> HasPayload for InvalidateMeRequest<R> {
+    type Payload = R::Payload;
+
+    fn payload_mut(&mut self) -> &mut Self::Payload {
+        self.0.payload_mut()
+    }
+
+    fn payload_ref(&self) -> &Self::Payload {
+        self.0.payload_ref()
+    }
+}
+
+impl<R: Request> IntoFuture for InvalidateMeRequest<R> {
+    type Output = Result<Output<R>, R::Err>;
+    type IntoFuture = InvalidateMe<R::Send>;
+
+    fn into_future(self) -> Self::IntoFuture {
+        self.send()
+    }
+}
+
+/// Future for a profile mutation that clears the cache only on success.
+#[pin_project::pin_project]
+pub struct InvalidateMe<F>(#[pin] F, Arc<MeCache>);
+
+impl<F: Future<Output = Result<T, E>>, T, E> Future for InvalidateMe<F> {
+    type Output = Result<T, E>;
+
+    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
+        let this = self.project();
+        let result = this.0.poll(cx);
+        if matches!(&result, Poll::Ready(Ok(_))) {
+            this.1.invalidate();
+        }
+        result
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        time::Duration,
+    };
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::{
+        payloads::{SetMyNameSetters, SetMySettingsSetters},
+        Bot,
+    };
+
+    fn bot_info(first_name: &str) -> serde_json::Value {
+        json!({
+            "id": 42, "is_bot": true, "first_name": first_name,
+            "can_join_groups": true, "can_read_all_group_messages": false,
+            "supports_guest_queries": false, "supports_inline_queries": false,
+            "needs_inline_query_location": false, "can_connect_to_business": false,
+            "has_main_web_app": false, "has_topics_enabled": false,
+            "allows_users_to_create_topics": false, "has_topic_sidebar": false,
+            "can_manage_bots": false, "supports_join_request_queries": false
+        })
+    }
+
+    #[tokio::test]
+    async fn successful_profile_writes_refresh_all_clones_but_errors_do_not() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap()).parse().unwrap();
+        let server = std::thread::spawn(move || {
+            for (method, body) in [
+                ("GetMe", json!({"ok": true, "result": bot_info("Old")})),
+                (
+                    "SetMySettings",
+                    json!({"ok": false, "error_code": 400, "description": "Bad Request: test"}),
+                ),
+                ("SetMyName", json!({"ok": true, "result": true})),
+                ("GetMe", json!({"ok": true, "result": bot_info("New")})),
+                ("SetMySettings", json!({"ok": true, "result": true})),
+                ("GetMe", json!({"ok": true, "result": bot_info("Latest")})),
+            ] {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+                let mut headers = BufReader::new(&mut stream);
+                let mut request_line = String::new();
+                headers.read_line(&mut request_line).unwrap();
+                assert!(
+                    request_line
+                        .to_ascii_lowercase()
+                        .contains(&format!("/{} ", method.to_ascii_lowercase())),
+                    "{request_line}"
+                );
+                loop {
+                    let mut line = String::new();
+                    if headers.read_line(&mut line).unwrap() == 0 || line == "\r\n" {
+                        break;
+                    }
+                }
+                let body = body.to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: \
+                     {}\r\nConnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let mut cached = CacheMe::new(Bot::new("test-token").set_api_url(url));
+        let clone = cached.clone();
+        let get = clone.get_me();
+        let settings = cached.set_my_settings().can_join_groups(false);
+        tokio::time::timeout(Duration::from_secs(5), async {
+            assert_eq!(get.send_ref().await.unwrap().first_name, "Old");
+            assert!(settings.send_ref().await.is_err());
+            assert_eq!(get.send_ref().await.unwrap().first_name, "Old");
+            cached.set_my_name().name("New").await.unwrap();
+            assert_eq!(get.send_ref().await.unwrap().first_name, "New");
+            settings.send_ref().await.unwrap();
+            assert_eq!(get.await.unwrap().first_name, "Latest");
+        })
+        .await
+        .unwrap();
+        assert_eq!(cached.clear().unwrap().first_name, "Latest");
+        assert!(cached.clear().is_none());
+        assert_eq!(clone.get_me().await.unwrap().first_name, "Latest");
+        server.join().unwrap();
+    }
+
+    #[tokio::test]
+    async fn an_old_response_cannot_repopulate_the_new_cache() {
+        let cache = MeCache::default();
+        let old: BotFullInfo = serde_json::from_value(bot_info("Old")).unwrap();
+        let request = Init(ok::<_, std::convert::Infallible>(old), cache.current());
+        cache.invalidate();
+        assert_eq!(request.await.unwrap().first_name, "Old");
+        assert!(cache.current().get().is_none());
     }
 }

@@ -7,6 +7,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Added
+
+- Support for TBA 10.4
+  - HTML widgets: `send_widget`, `send_shared_widget`, `answer_widget_query`, `edit_message_widget_data` (including the inline variant), and `edit_shared_widget_data`; widget content, queries, and inline result types
+  - Rich-message quotes in `TextQuote` and `ReplyParameters` and TON address and bank-card entities, with a fallback that retains unknown entity type names
+  - TON wallet cards, wallet transfers, `AreaPosition` (the former `StoryAreaPosition` remains an alias), and chat share themes and backdrops
+  - `get_unique_gift`, `delete_business_account_gift`, and the `PaidMessagesWaived` service message
+  - Formatted verification descriptions, plus updated widget restrictions, permissions, managed bot usernames, and private topic link documentation
+  - In the fourteen send methods that accept `EphemeralMessageParameters`, `chat_id` is now an optional setter; `receiver_user_id` is now optional when replying to a callback query [**BC**]
+- Support for TBA 10.5
+  - `set_my_settings`, including callback-query delivery modes and the private-topic sidebar
+  - `get_me` returns `BotFullInfo`, with active usernames, an inline query placeholder, the inline location requirement, and sidebar state; bot-only settings were removed from `User` [**BC**]
+  - `WriteAccessAllowed::inviter` for invitations sent by the bot owner
+  - Expandable rich quotations now hold blocks instead of text, including file uploads nested in outgoing quotes [**BC**]
+
+### Changed
+
+- MSRV (Minimal Supported Rust Version) was bumped from `1.88` to `1.89` [**BC**]
+
+### Fixed
+
+- Deserialize media without `mime_type` and suggested posts without `send_date`.
+- Upload local files in story and sticker replacement requests using multipart.
+- Handle missing poll voters, unknown keyboard actions and styles, and live-photo compatibility fields.
+
 ## 0.14.0 - 2026-10-10
 
 ### Added

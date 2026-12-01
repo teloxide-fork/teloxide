@@ -43,6 +43,9 @@ pub(crate) fn mentioned_users_from_entities(
         | Url
         | Email
         | PhoneNumber
+        | BankCardNumber
+        | TonAddress
+        | Unknown { .. }
         | Bold
         | Blockquote
         | ExpandableBlockquote

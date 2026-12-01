@@ -15,12 +15,12 @@ use crate::types::{
     GiveawayWinners, InlineKeyboardMarkup, Invoice, LinkPreviewOptions, LivePhoto, Location,
     ManagedBotCreated, MaybeInaccessibleMessage, MessageAutoDeleteTimerChanged, MessageEntity,
     MessageEntityRef, MessageId, MessageOrigin, PaidMediaInfo, PaidMessagePriceChanged,
-    PassportData, PhotoSize, Poll, PollOptionAdded, PollOptionDeleted, ProximityAlertTriggered,
-    RefundedPayment, RichMessage, Sticker, Story, SuccessfulPayment, SuggestedPostApprovalFailed,
-    SuggestedPostApproved, SuggestedPostDeclined, SuggestedPostInfo, SuggestedPostPaid,
-    SuggestedPostRefunded, TextQuote, ThreadId, True, UniqueGiftInfo, User, UsersShared, Venue,
-    Video, VideoChatEnded, VideoChatParticipantsInvited, VideoChatScheduled, VideoChatStarted,
-    VideoNote, Voice, WebAppData, WriteAccessAllowed,
+    PaidMessagesWaived, PassportData, PhotoSize, Poll, PollOptionAdded, PollOptionDeleted,
+    ProximityAlertTriggered, RefundedPayment, RichMessage, Sticker, Story, SuccessfulPayment,
+    SuggestedPostApprovalFailed, SuggestedPostApproved, SuggestedPostDeclined, SuggestedPostInfo,
+    SuggestedPostPaid, SuggestedPostRefunded, TextQuote, ThreadId, TonWalletTransfer, True,
+    UniqueGiftInfo, User, UsersShared, Venue, Video, VideoChatEnded, VideoChatParticipantsInvited,
+    VideoChatScheduled, VideoChatStarted, VideoNote, Voice, WebAppData, Widget, WriteAccessAllowed,
 };
 
 /// This object represents a message.
@@ -149,6 +149,8 @@ pub enum MessageKind {
     GiveawayCreated(MessageGiveawayCreated),
     GiveawayWinners(MessageGiveawayWinners),
     PaidMessagePriceChanged(MessagePaidMessagePriceChanged),
+    PaidMessagesWaived(MessagePaidMessagesWaived),
+    TonWalletTransfer(MessageTonWalletTransfer),
     SuggestedPostApproved(MessageSuggestedPostApproved),
     SuggestedPostApprovalFailed(MessageSuggestedPostApprovalFailed),
     SuggestedPostDeclined(MessageSuggestedPostDeclined),
@@ -497,6 +499,8 @@ pub enum MediaKind {
     Game(MediaGame),
     Venue(MediaVenue),
     Location(MediaLocation),
+    // Live photos may carry a top-level `photo` as a compatibility fallback.
+    LivePhoto(MediaLivePhoto),
     Photo(MediaPhoto),
     Poll(Box<MediaPoll>),
     Checklist(MediaChecklist),
@@ -510,12 +514,45 @@ pub enum MediaKind {
     // compatibility with old clients, matching the existing `Venue`/`Location` and
     // `Animation`/`Document` precedent above)
     RichMessage(MediaRichMessage),
+    Widget(MediaWidget),
     Text(MediaText),
-    LivePhoto(MediaLivePhoto),
     Video(MediaVideo),
     VideoNote(MediaVideoNote),
     Voice(MediaVoice),
     Migration(ChatMigration),
+}
+
+/// A message with an HTML widget and optional caption.
+#[serde_with::skip_serializing_none]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct MediaWidget {
+    /// The widget in the message.
+    pub widget: Widget,
+    /// The caption, if present.
+    pub caption: Option<String>,
+    /// Entities that appear in the caption.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub caption_entities: Vec<MessageEntity>,
+    /// Whether the caption is shown above the widget.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub show_caption_above_media: bool,
+}
+
+/// A service message indicating message fees were waived.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct MessagePaidMessagesWaived {
+    /// Information about the waiver.
+    pub paid_messages_waived: PaidMessagesWaived,
+}
+
+/// A service message about a TON wallet transfer.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct MessageTonWalletTransfer {
+    /// Information about the transfer.
+    pub ton_wallet_transfer: TonWalletTransfer,
 }
 
 #[serde_with::skip_serializing_none]
@@ -666,7 +703,7 @@ pub struct MediaPhoto {
 }
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct MediaLivePhoto {
     /// Message is a live photo, information about the file.
@@ -690,6 +727,41 @@ pub struct MediaLivePhoto {
 
     /// The unique identifier of a media message group this message belongs to.
     pub media_group_id: Option<MediaGroupId>,
+}
+
+#[derive(Deserialize)]
+struct MediaLivePhotoRaw {
+    live_photo: LivePhoto,
+    caption: Option<String>,
+    #[serde(default)]
+    caption_entities: Vec<MessageEntity>,
+    #[serde(default)]
+    show_caption_above_media: bool,
+    #[serde(default)]
+    has_media_spoiler: bool,
+    media_group_id: Option<MediaGroupId>,
+    photo: Option<serde_json::Value>,
+}
+
+impl<'de> Deserialize<'de> for MediaLivePhoto {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let mut raw = MediaLivePhotoRaw::deserialize(deserializer)?;
+        if raw.live_photo.photo.is_none() {
+            raw.live_photo.photo =
+                raw.photo.and_then(|photo| Vec::<PhotoSize>::deserialize(photo).ok());
+        }
+        Ok(Self {
+            live_photo: raw.live_photo,
+            caption: raw.caption,
+            caption_entities: raw.caption_entities,
+            show_caption_above_media: raw.show_caption_above_media,
+            has_media_spoiler: raw.has_media_spoiler,
+            media_group_id: raw.media_group_id,
+        })
+    }
 }
 
 #[serde_with::skip_serializing_none]
@@ -1141,13 +1213,14 @@ mod getters {
         MaybeInaccessibleMessage, MediaAnimation, MediaAudio, MediaChecklist, MediaContact,
         MediaDocument, MediaGame, MediaKind, MediaLivePhoto, MediaLocation, MediaPaid, MediaPhoto,
         MediaRichMessage, MediaSticker, MediaStory, MediaText, MediaVenue, MediaVideo,
-        MediaVideoNote, MediaVoice, Message, MessageChannelChatCreated, MessageChatOwnerChanged,
-        MessageChatOwnerLeft, MessageChatShared, MessageChecklistTasksAdded,
-        MessageChecklistTasksDone, MessageCommon, MessageConnectedWebsite, MessageDeleteChatPhoto,
-        MessageDice, MessageDirectMessagePriceChanged, MessageEntity, MessageGroupChatCreated,
-        MessageId, MessageInvoice, MessageLeftChatMember, MessageNewChatMembers,
-        MessageNewChatPhoto, MessageNewChatTitle, MessageOrigin, MessagePassportData,
-        MessagePinned, MessageProximityAlertTriggered, MessageSuccessfulPayment,
+        MediaVideoNote, MediaVoice, MediaWidget, Message, MessageChannelChatCreated,
+        MessageChatOwnerChanged, MessageChatOwnerLeft, MessageChatShared,
+        MessageChecklistTasksAdded, MessageChecklistTasksDone, MessageCommon,
+        MessageConnectedWebsite, MessageDeleteChatPhoto, MessageDice,
+        MessageDirectMessagePriceChanged, MessageEntity, MessageGroupChatCreated, MessageId,
+        MessageInvoice, MessageLeftChatMember, MessageNewChatMembers, MessageNewChatPhoto,
+        MessageNewChatTitle, MessageOrigin, MessagePassportData, MessagePinned,
+        MessageProximityAlertTriggered, MessageSuccessfulPayment,
         MessageSuggestedPostApprovalFailed, MessageSuggestedPostApproved,
         MessageSuggestedPostDeclined, MessageSuggestedPostPaid, MessageSuggestedPostRefunded,
         MessageSupergroupChatCreated, MessageUsersShared, MessageVideoChatParticipantsInvited,
@@ -1161,9 +1234,10 @@ mod getters {
         MessageGeneralForumTopicUnhidden, MessageGiftInfo, MessageGiftUpgradeSent, MessageGiveaway,
         MessageGiveawayCompleted, MessageGiveawayCreated, MessageGiveawayWinners,
         MessageManagedBotCreated, MessageMessageAutoDeleteTimerChanged,
-        MessagePaidMessagePriceChanged, MessagePollOptionAdded, MessagePollOptionDeleted,
-        MessageUniqueGiftInfo, MessageVideoChatEnded, MessageVideoChatScheduled,
-        MessageVideoChatStarted, MessageWebAppData, MessageWriteAccessAllowed,
+        MessagePaidMessagePriceChanged, MessagePaidMessagesWaived, MessagePollOptionAdded,
+        MessagePollOptionDeleted, MessageTonWalletTransfer, MessageUniqueGiftInfo,
+        MessageVideoChatEnded, MessageVideoChatScheduled, MessageVideoChatStarted,
+        MessageWebAppData, MessageWriteAccessAllowed,
     };
 
     /// Getters for [Message] fields from [telegram docs].
@@ -1171,6 +1245,38 @@ mod getters {
     /// [Message]: crate::types::Message
     /// [telegram docs]: https://core.telegram.org/bots/api#message
     impl Message {
+        /// Returns the HTML widget in this message, if any.
+        #[must_use]
+        pub fn widget(&self) -> Option<&types::Widget> {
+            match &self.kind {
+                Common(MessageCommon { media_kind: MediaKind::Widget(media), .. }) => {
+                    Some(&media.widget)
+                }
+                _ => None,
+            }
+        }
+
+        /// Returns the message fee waiver, if any.
+        #[must_use]
+        pub fn paid_messages_waived(&self) -> Option<&types::PaidMessagesWaived> {
+            match &self.kind {
+                PaidMessagesWaived(MessagePaidMessagesWaived { paid_messages_waived }) => {
+                    Some(paid_messages_waived)
+                }
+                _ => None,
+            }
+        }
+
+        /// Returns the TON wallet transfer, if any.
+        #[must_use]
+        pub fn ton_wallet_transfer(&self) -> Option<&types::TonWalletTransfer> {
+            match &self.kind {
+                TonWalletTransfer(MessageTonWalletTransfer { ton_wallet_transfer }) => {
+                    Some(ton_wallet_transfer)
+                }
+                _ => None,
+            }
+        }
         /// Returns the user who sent the message.
         #[deprecated(since = "0.13.0", note = "use `.from` field instead")]
         #[must_use]
@@ -1440,6 +1546,10 @@ mod getters {
                 | Common(MessageCommon {
                     media_kind: MediaKind::Voice(MediaVoice { caption_entities, .. }),
                     ..
+                })
+                | Common(MessageCommon {
+                    media_kind: MediaKind::Widget(MediaWidget { caption_entities, .. }),
+                    ..
                 }) => Some(caption_entities),
                 _ => None,
             }
@@ -1458,7 +1568,8 @@ mod getters {
                     MediaKind::Animation(MediaAnimation { show_caption_above_media, .. })
                     | MediaKind::LivePhoto(MediaLivePhoto { show_caption_above_media, .. })
                     | MediaKind::Photo(MediaPhoto { show_caption_above_media, .. })
-                    | MediaKind::Video(MediaVideo { show_caption_above_media, .. }) => {
+                    | MediaKind::Video(MediaVideo { show_caption_above_media, .. })
+                    | MediaKind::Widget(MediaWidget { show_caption_above_media, .. }) => {
                         show_caption_above_media
                     }
                     MediaKind::Audio(_)
@@ -1511,6 +1622,7 @@ mod getters {
                     | MediaKind::RichMessage(_)
                     | MediaKind::VideoNote(_)
                     | MediaKind::Voice(_)
+                    | MediaKind::Widget(_)
                     | MediaKind::Migration(_) => false,
                 })
                 .unwrap_or(false)
@@ -1659,6 +1771,7 @@ mod getters {
                         | MediaKind::LivePhoto(MediaLivePhoto { caption, .. })
                         | MediaKind::Photo(MediaPhoto { caption, .. })
                         | MediaKind::Video(MediaVideo { caption, .. })
+                        | MediaKind::Widget(MediaWidget { caption, .. })
                         | MediaKind::Voice(MediaVoice { caption, .. }),
                     ..
                 }) => caption.as_ref().map(Deref::deref),
@@ -2549,6 +2662,7 @@ impl Message {
             .chain(self.left_chat_member())
             .chain(self.chat_owner_left().and_then(|c| c.new_owner.as_ref()))
             .chain(self.chat_owner_changed().map(|c| &c.new_owner))
+            .chain(self.write_access_allowed().and_then(|access| access.inviter.as_ref()))
             .chain(self.forward_from_user())
             .chain(flatten(self.game().map(Game::mentioned_users)))
             .chain(flatten(self.entities().map(mentioned_users_from_entities)))
@@ -2584,6 +2698,20 @@ mod tests {
     use chrono::DateTime;
     use cool_asserts::assert_matches;
     use serde_json::from_str;
+
+    #[test]
+    fn live_photo_wins_over_legacy_photo_and_reads_its_sizes() {
+        let mut json = serde_json::json!({
+            "message_id": 1, "date": 1, "chat": {"id": 1, "type": "private"},
+            "live_photo": {"file_id":"live","file_unique_id":"id","width":1,"height":1,"duration":1},
+            "photo": [{"file_id":"still","file_unique_id":"still-id","width":1,"height":1}]
+        });
+        let message: Message = serde_json::from_value(json.clone()).unwrap();
+        assert_eq!(message.live_photo().unwrap().photo.as_ref().unwrap().len(), 1);
+        json["photo"] = serde_json::json!({"unexpected":"legacy shape"});
+        let message: Message = serde_json::from_value(json).unwrap();
+        assert!(message.live_photo().unwrap().photo.is_none());
+    }
 
     #[test]
     fn deserializes_ephemeral_and_community_fields() {
@@ -3487,11 +3615,6 @@ mod tests {
                     language_code: None,
                     is_premium: false,
                     added_to_attachment_menu: false,
-                    has_topics_enabled: false,
-                    allows_users_to_create_topics: false,
-                    can_manage_bots: false,
-                    supports_guest_queries: false,
-                    supports_join_request_queries: None,
                 }],
                 additional_chat_count: None,
                 premium_subscription_month_count: Some(6),

@@ -425,6 +425,24 @@ fn extract_fields_from_references_array(
             continue;
         }
 
+        // schemars >= 1.1 represents a flattened `Option<Enum>` as
+        // `anyOf: [{ oneOf: [...] }, {}]`: recurse into the nested union and
+        // skip the empty "anything" schema.
+        if value.get("oneOf").is_some() || value.get("anyOf").is_some() {
+            fields.extend(get_fields_of_rust_object(
+                &value,
+                official_types.clone(),
+                references,
+                initial_object_name.clone(),
+                false,
+                exceptions,
+            ));
+            continue;
+        }
+        if value.as_object().is_some_and(|o| o.is_empty()) {
+            continue;
+        }
+
         let (required, field_type) = get_type(&value, initial_object_name.clone());
 
         if let Kind::Reference { reference } = field_type {
@@ -1003,26 +1021,6 @@ mod tests {
                 object: "InaccessibleMessage".to_owned(),
                 field_name: "date".to_owned(),
             },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "supports_inline_queries".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "has_main_web_app".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_connect_to_business".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_read_all_group_messages".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_join_groups".to_owned(),
-            },
             Exception::IgnoreFieldRequiredObjectName {
                 object: "File".to_owned(),
                 field_name: "file_path".to_owned(),
@@ -1141,27 +1139,6 @@ mod tests {
 
         // Some fields in objects need to be ignored
         exceptions.extend(vec![
-            // `User` has a separation with `Me`
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_join_groups".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_read_all_group_messages".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "can_connect_to_business".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "has_main_web_app".to_owned(),
-            },
-            Exception::IgnoreObjectField {
-                object: "User".to_owned(),
-                field_name: "supports_inline_queries".to_owned(),
-            },
             // Date is always 0, so we omit it
             Exception::IgnoreObjectField {
                 object: "InaccessibleMessage".to_owned(),

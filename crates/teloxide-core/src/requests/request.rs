@@ -47,7 +47,7 @@ where
     /// use teloxide_core::{
     ///     payloads::GetMe,
     ///     requests::{JsonRequest, Request},
-    ///     types::Me,
+    ///     types::BotFullInfo,
     ///     Bot,
     /// };
     ///
@@ -57,10 +57,10 @@ where
     /// let method = GetMe::new();
     /// let request = JsonRequest::new(bot, method);
     /// let request_clone = request.clone();
-    /// let _: Me = request.send().await.unwrap();
+    /// let _: BotFullInfo = request.send().await.unwrap();
     ///
     /// // You can also just await requests, without calling `send`:
-    /// let _: Me = request_clone.await.unwrap();
+    /// let _: BotFullInfo = request_clone.await.unwrap();
     /// # };
     /// ```
     #[must_use = "Futures are lazy and do nothing unless polled or awaited"]
@@ -85,9 +85,9 @@ where
     /// let bot = Bot::new("TOKEN");
     /// # let chat_ids = vec![1i64, 2, 3, 4].into_iter().map(ChatId).map(Into::into).collect::<Vec<_>>();
     ///
-    /// let mut req = bot.send_message(ChatId(0xAAAAAAAA), "Hi there!");
+    /// let mut req = bot.send_message("Hi there!").chat_id(ChatId(0xAAAAAAAA));
     /// for chat_id in chat_ids {
-    ///     req.chat_id = chat_id;
+    ///     req.chat_id = Some(chat_id);
     ///     req.send_ref().await.unwrap();
     /// }
     /// # };

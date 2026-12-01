@@ -15,14 +15,14 @@ impl_payload! {
     #[derive(Debug, Clone, Serialize)]
     pub SendRichMessage (SendRichMessageSetters) => Message {
         required {
-            /// Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)
-            pub chat_id: Recipient [into],
             /// The message to be sent
             pub rich_message: InputRichMessage,
         }
         optional {
             /// Unique identifier of the business connection on behalf of which the message will be sent
             pub business_connection_id: BusinessConnectionId,
+            /// Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query
+            pub chat_id: Recipient [into],
             /// Unique identifier for the target message thread (topic) of the forum; for forum supergroups only
             pub message_thread_id: ThreadId,
             /// Identifier of the direct messages topic to which the message will be sent; required if the message is sent to a direct messages chat

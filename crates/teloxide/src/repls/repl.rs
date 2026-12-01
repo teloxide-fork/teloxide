@@ -31,13 +31,13 @@ use std::fmt::Debug;
 /// `teloxide` provides the following types to the `handler`:
 /// - [`Message`]
 /// - `R` (type of the `bot`)
-/// - [`Me`]
+/// - [`BotFullInfo`]
 ///
 /// Each of these types can be accepted as a handler parameter. Note that they
 /// aren't all required at the same time: e.g., you can take only the bot and
-/// the message without [`Me`].
+/// the message without [`BotFullInfo`].
 ///
-/// [`Me`]: crate::types::Me
+/// [`BotFullInfo`]: crate::types::BotFullInfo
 /// [`Message`]: crate::types::Message
 /// [`DependencyMap`]: dptree::di::DependencyMap
 ///
@@ -86,13 +86,13 @@ where
 /// `teloxide` provides the following types to the `handler`:
 /// - [`Message`]
 /// - `R` (type of the `bot`)
-/// - [`Me`]
+/// - [`BotFullInfo`]
 ///
 /// Each of these types can be accepted as a handler parameter. Note that they
 /// aren't all required at the same time: e.g., you can take only the bot and
-/// the message without [`Me`].
+/// the message without [`BotFullInfo`].
 ///
-/// [`Me`]: crate::types::Me
+/// [`BotFullInfo`]: crate::types::BotFullInfo
 /// [`Message`]: crate::types::Message
 /// [`DependencyMap`]: dptree::di::DependencyMap
 ///

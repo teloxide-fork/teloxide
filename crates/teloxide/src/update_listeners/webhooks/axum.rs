@@ -194,7 +194,10 @@ pub fn axum_no_setup(
                     *value = serde_json::from_str(&input).unwrap_or_default();
                 }
 
-                tx.send(Ok(update)).expect("Cannot send an incoming update from the webhook")
+                if tx.send(Ok(update)).is_err() {
+                    // The consumer can drop its stream during shutdown.
+                    return StatusCode::SERVICE_UNAVAILABLE;
+                }
             }
             Err(error) => {
                 log::error!(

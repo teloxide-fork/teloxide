@@ -125,6 +125,9 @@ define_message_ext! {
     (filter_successful_payment, Message::successful_payment),
     (filter_connected_website, Message::connected_website),
     (filter_write_access_allowed, Message::write_access_allowed),
+    (filter_widget, Message::widget),
+    (filter_paid_messages_waived, Message::paid_messages_waived),
+    (filter_ton_wallet_transfer, Message::ton_wallet_transfer),
     (filter_passport_data, Message::passport_data),
     (filter_dice, Message::dice),
     (filter_proximity_alert_triggered, Message::proximity_alert_triggered),
@@ -205,6 +208,8 @@ define_update_ext! {
     (filter_removed_chat_boost, UpdateKind::RemovedChatBoost, RemovedChatBoost),
     (filter_managed_bot_updated, UpdateKind::ManagedBot, ManagedBot),
     (filter_stopped_message_generation, UpdateKind::StoppedMessageGeneration, StoppedMessageGeneration),
+    (filter_widget_query, UpdateKind::WidgetQuery, WidgetQuery),
+    (filter_shared_widget_query, UpdateKind::SharedWidgetQuery, SharedWidgetQuery),
 }
 
 #[cfg(test)]

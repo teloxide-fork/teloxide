@@ -181,8 +181,8 @@ pub struct Restricted {
     /// `true` if the user can send voice notes.
     pub can_send_voice_notes: bool,
 
-    /// `true` if the user is allowed to send animations, games, stickers and
-    /// use inline bots.
+    /// `true` if the user is allowed to send animations, games, stickers,
+    /// widgets and use inline bots.
     pub can_send_other_messages: bool,
 
     /// `true` if the user is allowed to add web page previews to their
@@ -750,11 +750,6 @@ mod tests {
                 language_code: Some("en".to_string()),
                 is_premium: false,
                 added_to_attachment_menu: false,
-                has_topics_enabled: false,
-                allows_users_to_create_topics: false,
-                can_manage_bots: false,
-                supports_guest_queries: false,
-                supports_join_request_queries: None,
             },
             kind: ChatMemberKind::Administrator(Administrator {
                 custom_title: None,
@@ -823,11 +818,6 @@ mod tests {
                 language_code: Some("en".to_string()),
                 is_premium: false,
                 added_to_attachment_menu: false,
-                has_topics_enabled: false,
-                allows_users_to_create_topics: false,
-                can_manage_bots: false,
-                supports_guest_queries: false,
-                supports_join_request_queries: None,
             },
             kind: ChatMemberKind::Restricted(Restricted {
                 is_member: true,

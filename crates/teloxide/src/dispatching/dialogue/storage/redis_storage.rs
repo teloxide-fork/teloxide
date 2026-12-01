@@ -1,9 +1,10 @@
-use super::{serializer::Serializer, Storage};
+use super::{serializer::Serializer, Storage, StorageKeysError};
 use deadpool_redis::{redis, CreatePoolError, PoolError, Runtime};
 use futures::future::BoxFuture;
 use redis::AsyncCommands;
 use serde::{de::DeserializeOwned, Serialize};
 use std::{
+    collections::HashSet,
     convert::Infallible,
     fmt::{Debug, Display},
     sync::Arc,
@@ -35,6 +36,10 @@ where
 }
 
 /// A dialogue storage based on [Redis](https://redis.io/).
+///
+/// Dialogue keys are unprefixed decimal chat IDs. Use a dedicated Redis
+/// database if other applications also store data under numeric keys: key
+/// enumeration cannot distinguish those keys from dialogue keys.
 pub struct RedisStorage<S> {
     pool: deadpool_redis::Pool,
     serializer: S,
@@ -110,6 +115,41 @@ where
                 .await?
                 .map(|d| self.serializer.deserialize(&d).map_err(RedisStorageError::SerdeError))
                 .transpose()
+        })
+    }
+
+    fn keys(
+        self: Arc<Self>,
+    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        Box::pin(async move {
+            let mut conn = self
+                .pool
+                .get()
+                .await
+                .map_err(|err| StorageKeysError::Backend(RedisStorageError::from(err)))?;
+            let mut cursor = 0u64;
+            let mut ids = HashSet::new();
+            loop {
+                // Use SCAN instead of blocking Redis with KEYS, and propagate errors
+                // from every page before returning the result.
+                let (next, keys): (u64, Vec<Vec<u8>>) = redis::cmd("SCAN")
+                    .arg(cursor)
+                    .query_async(&mut conn)
+                    .await
+                    .map_err(|err| StorageKeysError::Backend(RedisStorageError::from(err)))?;
+                for key in keys {
+                    if let Some(id) = std::str::from_utf8(&key)
+                        .ok()
+                        .and_then(|key| key.parse::<i64>().ok().filter(|id| id.to_string() == key))
+                    {
+                        ids.insert(ChatId(id));
+                    }
+                }
+                if next == 0 {
+                    return Ok(ids);
+                }
+                cursor = next;
+            }
         })
     }
 }

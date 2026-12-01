@@ -42,6 +42,7 @@ pub enum RichTextKind {
     EmailAddress(RichTextEmailAddress),
     PhoneNumber(RichTextPhoneNumber),
     BankCardNumber(RichTextBankCardNumber),
+    TonAddress(RichTextTonAddress),
     Mention(RichTextMention),
     Hashtag(RichTextHashtag),
     Cashtag(RichTextCashtag),
@@ -327,6 +328,16 @@ pub struct RichTextBankCardNumber {
     pub bank_card_number: String,
 }
 
+/// An address in the TON blockchain.
+#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+pub struct RichTextTonAddress {
+    /// Text of the address.
+    pub text: Box<RichText>,
+    /// The address itself.
+    pub address: String,
+}
+
 /// A mention by a username.
 ///
 /// [The official docs](https://core.telegram.org/bots/api#richtextmention).
@@ -570,11 +581,6 @@ mod tests {
             language_code: None,
             is_premium: false,
             added_to_attachment_menu: false,
-            has_topics_enabled: false,
-            allows_users_to_create_topics: false,
-            can_manage_bots: false,
-            supports_guest_queries: false,
-            supports_join_request_queries: None,
         });
         let text = || RichText::Plain("x".to_owned());
 

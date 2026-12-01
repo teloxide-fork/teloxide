@@ -227,17 +227,25 @@ pub struct InputRichBlockPullQuotation {
 #[derive(Clone, Debug, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockExpandableBlockQuotation {
-    pub text: RichText,
+    /// Content of the block.
+    pub blocks: Vec<InputRichBlock>,
+    /// Credit of the block, if any.
     pub credit: Option<RichText>,
 }
 impl InputRichBlockExpandableBlockQuotation {
-    pub fn new(text: RichText) -> Self {
-        Self { text, credit: None }
+    /// Creates an expandable quotation containing the given blocks.
+    #[must_use]
+    pub fn new(blocks: Vec<InputRichBlock>) -> Self {
+        Self { blocks, credit: None }
     }
-    pub fn text(mut self, text: RichText) -> Self {
-        self.text = text;
+    /// Replaces the quoted blocks.
+    #[must_use]
+    pub fn blocks(mut self, blocks: Vec<InputRichBlock>) -> Self {
+        self.blocks = blocks;
         self
     }
+    /// Sets the credit for the quotation.
+    #[must_use]
     pub fn credit(mut self, credit: RichText) -> Self {
         self.credit = Some(credit);
         self
@@ -479,6 +487,9 @@ impl InputFileLike for InputRichBlock {
             Self::BlockQuotation(block) => {
                 block.blocks.iter().for_each(|block| block.copy_into(into));
             }
+            Self::ExpandableBlockQuotation(block) => {
+                block.blocks.iter().for_each(|block| block.copy_into(into));
+            }
             Self::Collage(block) => {
                 block.blocks.iter().for_each(|block| block.copy_into(into));
             }
@@ -512,7 +523,6 @@ impl InputFileLike for InputRichBlock {
             | Self::Divider(_)
             | Self::MathematicalExpression(_)
             | Self::Anchor(_)
-            | Self::ExpandableBlockQuotation(_)
             | Self::PullQuotation(_)
             | Self::Table(_)
             | Self::Map(_)
@@ -529,6 +539,9 @@ impl InputFileLike for InputRichBlock {
                 .flat_map(|item| &mut item.blocks)
                 .for_each(|block| block.move_into(into)),
             Self::BlockQuotation(block) => {
+                block.blocks.iter_mut().for_each(|block| block.move_into(into));
+            }
+            Self::ExpandableBlockQuotation(block) => {
                 block.blocks.iter_mut().for_each(|block| block.move_into(into));
             }
             Self::Collage(block) => {
@@ -564,7 +577,6 @@ impl InputFileLike for InputRichBlock {
             | Self::Divider(_)
             | Self::MathematicalExpression(_)
             | Self::Anchor(_)
-            | Self::ExpandableBlockQuotation(_)
             | Self::PullQuotation(_)
             | Self::Table(_)
             | Self::Map(_)
@@ -760,7 +772,9 @@ mod tests {
         );
         assert_eq!(
             serde_json::to_value(InputRichBlock::ExpandableBlockQuotation(
-                InputRichBlockExpandableBlockQuotation::new(text("quote")),
+                InputRichBlockExpandableBlockQuotation::new(vec![InputRichBlock::Paragraph(
+                    InputRichBlockParagraph::new(text("quote"))
+                ),]),
             ))
             .unwrap()["type"],
             "expandable_blockquote"
@@ -771,5 +785,30 @@ mod tests {
                 ["is_compact"],
             true
         );
+    }
+
+    #[test]
+    fn expandable_quotation_discovers_nested_uploads() {
+        let mut quotation = InputRichBlock::ExpandableBlockQuotation(
+            InputRichBlockExpandableBlockQuotation::new(vec![InputRichBlock::Document(
+                InputRichBlockDocument::new(InputMediaDocument::new(InputFile::memory("quoted"))),
+            )]),
+        );
+        let json = serde_json::to_value(&quotation).unwrap();
+        assert_eq!(json["blocks"][0]["type"], "document");
+        assert!(json.get("text").is_none());
+
+        let mut copies = vec![];
+        let mut moved = vec![];
+        quotation.copy_into(&mut |file| copies.push(file));
+        quotation.move_into(&mut |file| moved.push(file));
+        assert_eq!(copies.len(), 1);
+        assert_eq!(moved.len(), 1);
+        for file in [copies.pop().unwrap(), moved.pop().unwrap()] {
+            assert_eq!(
+                serde_json::to_value(&file).unwrap(),
+                json["blocks"][0]["document"]["media"]
+            );
+        }
     }
 }

@@ -10,7 +10,6 @@ use serde::{Deserialize, Serialize};
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
 pub struct InlineKeyboardButton {
     /// Label text on the button.
     pub text: String,
@@ -23,15 +22,15 @@ pub struct InlineKeyboardButton {
     pub icon_custom_emoji_id: Option<CustomEmojiId>,
 
     /// Style of the button. If omitted, then an app-specific style is used.
+    #[serde(skip_serializing_if = "ButtonStyle::is_none_or_unknown")]
     pub style: Option<ButtonStyle>,
 
     #[serde(flatten)]
     pub kind: InlineKeyboardButtonKind,
 }
 
-#[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
-#[cfg_attr(test, derive(schemars::JsonSchema))]
-#[serde(rename_all = "snake_case")]
+#[derive(Clone, Debug, Eq, Hash, PartialEq)]
+#[cfg_attr(test, derive(schemars::JsonSchema), schemars(rename_all = "snake_case"))]
 pub enum InlineKeyboardButtonKind {
     /// HTTP or `tg://` url to be opened when button is pressed.
     ///
@@ -120,6 +119,115 @@ pub enum InlineKeyboardButtonKind {
     ///
     /// [Pay button]: https://core.telegram.org/bots/api#payments
     Pay(True),
+    /// A button action unknown to this version of the library.
+    #[cfg_attr(test, schemars(skip))]
+    Unknown,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "snake_case")]
+enum KnownInlineKeyboardButtonKindRef<'a> {
+    Url(&'a reqwest::Url),
+    LoginUrl(&'a LoginUrl),
+    CallbackData(&'a str),
+    WebApp(&'a WebAppInfo),
+    SwitchInlineQuery(&'a str),
+    SwitchInlineQueryCurrentChat(&'a str),
+    SwitchInlineQueryChosenChat(&'a SwitchInlineQueryChosenChat),
+    CopyText(&'a CopyTextButton),
+    CallbackGame(&'a CallbackGame),
+    Pay(&'a True),
+    Disabled(&'a DisabledButton),
+}
+
+impl Serialize for InlineKeyboardButtonKind {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        use serde::ser::SerializeMap;
+
+        let known = match self {
+            Self::Url(v) => KnownInlineKeyboardButtonKindRef::Url(v),
+            Self::LoginUrl(v) => KnownInlineKeyboardButtonKindRef::LoginUrl(v),
+            Self::CallbackData(v) => KnownInlineKeyboardButtonKindRef::CallbackData(v),
+            Self::WebApp(v) => KnownInlineKeyboardButtonKindRef::WebApp(v),
+            Self::SwitchInlineQuery(v) => KnownInlineKeyboardButtonKindRef::SwitchInlineQuery(v),
+            Self::SwitchInlineQueryCurrentChat(v) => {
+                KnownInlineKeyboardButtonKindRef::SwitchInlineQueryCurrentChat(v)
+            }
+            Self::SwitchInlineQueryChosenChat(v) => {
+                KnownInlineKeyboardButtonKindRef::SwitchInlineQueryChosenChat(v)
+            }
+            Self::CopyText(v) => KnownInlineKeyboardButtonKindRef::CopyText(v),
+            Self::CallbackGame(v) => KnownInlineKeyboardButtonKindRef::CallbackGame(v),
+            Self::Pay(v) => KnownInlineKeyboardButtonKindRef::Pay(v),
+            Self::Disabled(v) => KnownInlineKeyboardButtonKindRef::Disabled(v),
+            Self::Unknown => return serializer.serialize_map(Some(0))?.end(),
+        };
+
+        known.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for InlineKeyboardButtonKind {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        struct InlineKeyboardButtonKindVisitor;
+
+        impl<'de> serde::de::Visitor<'de> for InlineKeyboardButtonKindVisitor {
+            type Value = InlineKeyboardButtonKind;
+
+            fn expecting(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                formatter.write_str("an inline keyboard button action")
+            }
+
+            fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+            where
+                A: serde::de::MapAccess<'de>,
+            {
+                use InlineKeyboardButtonKind::*;
+                let mut action = None;
+                while let Some(key) = map.next_key::<std::borrow::Cow<'de, str>>()? {
+                    let next = match key.as_ref() {
+                        "disabled" => map.next_value::<Option<_>>()?.map(Disabled),
+                        "url" => map.next_value::<Option<_>>()?.map(Url),
+                        "login_url" => map.next_value::<Option<_>>()?.map(LoginUrl),
+                        "callback_data" => map.next_value::<Option<_>>()?.map(CallbackData),
+                        "web_app" => map.next_value::<Option<_>>()?.map(WebApp),
+                        "switch_inline_query" => {
+                            map.next_value::<Option<_>>()?.map(SwitchInlineQuery)
+                        }
+                        "switch_inline_query_current_chat" => {
+                            map.next_value::<Option<_>>()?.map(SwitchInlineQueryCurrentChat)
+                        }
+                        "switch_inline_query_chosen_chat" => {
+                            map.next_value::<Option<_>>()?.map(SwitchInlineQueryChosenChat)
+                        }
+                        "copy_text" => map.next_value::<Option<_>>()?.map(CopyText),
+                        "callback_game" => map.next_value::<Option<_>>()?.map(CallbackGame),
+                        "pay" => map.next_value::<Option<_>>()?.map(Pay),
+                        _ => {
+                            map.next_value::<serde::de::IgnoredAny>()?;
+                            None
+                        }
+                    };
+                    if let Some(next) = next {
+                        if action.replace(next).is_some() {
+                            return Err(serde::de::Error::custom(
+                                "multiple inline keyboard button actions",
+                            ));
+                        }
+                    }
+                }
+                Ok(action.unwrap_or(Unknown))
+            }
+        }
+
+        deserializer.deserialize_map(InlineKeyboardButtonKindVisitor)
+    }
 }
 
 impl InlineKeyboardButton {
@@ -278,5 +386,17 @@ mod tests {
             serde_json::to_value(button).unwrap(),
             serde_json::json!({"text": "Available", "callback_data": "available"}),
         );
+    }
+
+    #[test]
+    fn unknown_button_can_be_saved_and_read_again() {
+        let value = serde_json::json!({"text":"Future", "future_action":{}, "style":"future"});
+        let btn: InlineKeyboardButton = serde_json::from_value(value).unwrap();
+        assert_eq!(btn.kind, InlineKeyboardButtonKind::Unknown);
+        assert_eq!(btn.style, Some(ButtonStyle::Unknown));
+        let stored = serde_json::to_value(btn).unwrap();
+        assert_eq!(stored, serde_json::json!({"text":"Future"}));
+        let restored: InlineKeyboardButton = serde_json::from_value(stored).unwrap();
+        assert_eq!(restored.kind, InlineKeyboardButtonKind::Unknown);
     }
 }

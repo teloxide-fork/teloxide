@@ -14,8 +14,6 @@ impl_payload! {
     #[derive(Debug, PartialEq, Eq, Hash, Clone, Serialize)]
     pub SendContact (SendContactSetters) => Message {
         required {
-            /// Unique identifier for the target chat or username of the target channel (in the format `@channelusername`)
-            pub chat_id: Recipient [into],
             /// Contact's phone number
             pub phone_number: String [into],
             /// Contact's first name
@@ -24,6 +22,8 @@ impl_payload! {
         optional {
             /// Unique identifier of the business connection on behalf of which the message will be sent
             pub business_connection_id: BusinessConnectionId,
+            /// Unique identifier for the target chat or username of the target bot, supergroup, or channel in the format `@username`; required unless the message is sent as an ephemeral reply to a callback query
+            pub chat_id: Recipient [into],
             /// A JSON-serialized object containing the parameters of the ephemeral message to send
             pub ephemeral_message_parameters: EphemeralMessageParameters,
             /// Unique identifier for the target message thread (topic) of the forum; for forum supergroups only

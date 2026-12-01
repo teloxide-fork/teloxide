@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::types::{ChecklistTaskId, MessageEntity, MessageId, Recipient};
+use crate::types::{ChecklistTaskId, MessageEntity, MessageId, Recipient, RichText};
 
 /// Describes reply parameters for the message that is being sent.
 #[serde_with::skip_serializing_none]
@@ -46,6 +46,12 @@ pub struct ReplyParameters {
     /// A JSON-serialized list of special entities that appear in the quote. It
     /// can be specified instead of quote_parse_mode.
     pub quote_entities: Option<Vec<MessageEntity>>,
+    /// Quoted parts of a rich message, in their original order. The first and
+    /// last parts may be partial; other parts must be quoted in full. Preserve
+    /// the original formatting and nesting. Up to 32 parts with a total length
+    /// of up to 1024 characters. When non-empty, this takes precedence over
+    /// `quote`, `quote_parse_mode`, and `quote_entities`.
+    pub quote_rich_texts: Option<Vec<RichText>>,
     /// Position of the quote in the original message in UTF-16 code units
     pub quote_position: Option<u32>,
     /// Identifier of the specific checklist task to be replied to
@@ -78,6 +84,13 @@ impl ReplyParameters {
     /// Setter for the `quote` field
     pub fn quote(mut self, quote: String) -> Self {
         self.quote = Some(quote);
+        self
+    }
+
+    /// Sets the quoted parts of a rich message.
+    #[must_use]
+    pub fn quote_rich_texts(mut self, texts: impl IntoIterator<Item = RichText>) -> Self {
+        self.quote_rich_texts = Some(texts.into_iter().collect());
         self
     }
 

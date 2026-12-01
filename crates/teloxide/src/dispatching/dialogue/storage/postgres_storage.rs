@@ -1,4 +1,5 @@
 use std::{
+    collections::HashSet,
     convert::Infallible,
     fmt::{Debug, Display},
     str,
@@ -11,7 +12,7 @@ use sqlx::postgres::{PgPool, PgPoolOptions};
 use teloxide_core::types::ChatId;
 use thiserror::Error;
 
-use super::{serializer::Serializer, Storage};
+use super::{serializer::Serializer, Storage, StorageKeysError};
 
 /// An error returned from [`PostgresStorage`].
 #[derive(Debug, Error)]
@@ -151,6 +152,18 @@ where
                 .await?
                 .map(|d| self.serializer.deserialize(&d).map_err(PostgresStorageError::SerdeError))
                 .transpose()
+        })
+    }
+
+    fn keys(
+        self: Arc<Self>,
+    ) -> BoxFuture<'static, Result<HashSet<ChatId>, StorageKeysError<Self::Error>>> {
+        Box::pin(async move {
+            let ids = sqlx::query_scalar(include_str!("postgres_storage/queries/keys.sql"))
+                .fetch_all(&self.pool)
+                .await
+                .map_err(|err| StorageKeysError::Backend(PostgresStorageError::from(err)))?;
+            Ok(ids.into_iter().map(ChatId).collect())
         })
     }
 }

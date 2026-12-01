@@ -28,7 +28,7 @@ pub struct KeyboardButton {
     pub icon_custom_emoji_id: Option<CustomEmojiId>,
 
     /// Style of the button. If omitted, then an app-specific style is used.
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip_serializing_if = "ButtonStyle::is_none_or_unknown")]
     pub style: Option<ButtonStyle>,
 
     /// Request something from user. This is available in private chats only.

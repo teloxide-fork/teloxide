@@ -191,51 +191,18 @@ where
 /// Consumers of a [`Polling`] update listener then need to repeatedly call
 /// [`futures::StreamExt::next`] to get the updates.
 ///
-/// Here is an example diagram that shows these interactions between
-/// consumers like [`Dispatcher`], [`Polling`] update listener and
-/// telegram.
+/// For example, when a consumer such as [`Dispatcher`] reads the stream:
 ///
-/// ```mermaid
-/// sequenceDiagram
-///     participant C as Consumer
-///     participant P as Polling
-///     participant T as Telegram
-///
-///     link C: Dispatcher @ ../struct.Dispatcher.html
-///     link C: repl @ ../../fn.repl.html
-///
-///     C->>P: next
-///
-///     P->>+T: Updates? (offset = 0)
-///     Note right of T: timeout
-///     T->>-P: None
-///
-///     P->>+T: Updates? (offset = 0)
-///     Note right of T: <= timeout
-///     T->>-P: updates with ids [3, 4]
-///
-///     P->>C: update(3)
-///
-///     C->>P: next
-///     P->>C: update(4)
-///
-///     C->>P: next
-///
-///     P->>+T: Updates? (offset = 5)
-///     Note right of T: <= timeout
-///     T->>-P: updates with ids [5]
-///
-///     C->>P: stop signal
-///
-///     P->>C: update(5)
-///
-///     C->>P: next
-///
-///     P->>T: *Acknowledgement of update(5)*
-///     T->>P: ok
-///
-///     P->>C: None
-/// ```
+/// 1. The listener requests updates with `offset = 0`. If the request times out
+///    without updates, it retries with the same offset.
+/// 2. Telegram returns updates with IDs 3 and 4. The listener yields them one
+///    at a time as the consumer calls `next`.
+/// 3. The listener uses `offset = 5` for its next request, acknowledging the
+///    previous batch. Telegram returns update 5, and the listener yields it to
+///    the consumer.
+/// 4. When the consumer signals the listener to stop, the listener finishes
+///    yielding any buffered updates and makes a final request with `offset = 6`
+///    to acknowledge update 5. The stream then returns `None`.
 ///
 /// [get_updates]: crate::requests::Requester::get_updates
 /// [`Dispatcher`]: crate::dispatching::Dispatcher

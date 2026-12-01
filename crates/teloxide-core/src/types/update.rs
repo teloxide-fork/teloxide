@@ -6,8 +6,8 @@ use crate::types::{
     BotSubscriptionUpdated, BusinessConnection, BusinessMessagesDeleted, CallbackQuery, Chat,
     ChatBoostRemoved, ChatBoostUpdated, ChatJoinRequest, ChatMemberUpdated, ChosenInlineResult,
     InlineQuery, ManagedBotUpdated, Message, MessageGenerationStopped, MessageReactionCountUpdated,
-    MessageReactionUpdated, PaidMediaPurchased, Poll, PollAnswer, PreCheckoutQuery, ShippingQuery,
-    User,
+    MessageReactionUpdated, PaidMediaPurchased, Poll, PollAnswer, PreCheckoutQuery,
+    SharedWidgetQuery, ShippingQuery, User, WidgetQuery,
 };
 
 /// This [object] represents an incoming update.
@@ -168,6 +168,12 @@ pub enum UpdateKind {
     /// A message generation was stopped.
     StoppedMessageGeneration(MessageGenerationStopped),
 
+    /// An incoming query from a widget in a message sent by or via the bot.
+    WidgetQuery(WidgetQuery),
+
+    /// An incoming query from a forwarded message containing a shared widget.
+    SharedWidgetQuery(SharedWidgetQuery),
+
     /// An error that happened during deserialization.
     ///
     /// This allows `teloxide` to continue working even if telegram adds a new
@@ -214,6 +220,8 @@ impl Update {
             RemovedChatBoost(b) => return b.source.user(),
             ManagedBot(u) => &u.user,
             Subscription(u) => &u.user,
+            WidgetQuery(q) => &q.from,
+            SharedWidgetQuery(q) => &q.from,
 
             MessageReactionCount(_)
             | DeletedBusinessMessages(_)
@@ -310,6 +318,8 @@ impl Update {
             }
             UpdateKind::ManagedBot(u) => i1(once(&u.user)),
             UpdateKind::Subscription(u) => i1(once(&u.user)),
+            UpdateKind::WidgetQuery(q) => i1(once(&q.from)),
+            UpdateKind::SharedWidgetQuery(q) => i1(once(&q.from)),
 
             UpdateKind::ChatJoinRequest(_)
             | UpdateKind::MessageReactionCount(_)
@@ -343,6 +353,7 @@ impl Update {
             RemovedChatBoost(b) => &b.chat,
             DeletedBusinessMessages(m) => &m.chat,
             StoppedMessageGeneration(m) => &m.chat,
+            WidgetQuery(q) => q.chat.as_ref()?,
 
             InlineQuery(_)
             | BusinessConnection(_)
@@ -354,6 +365,7 @@ impl Update {
             | PollAnswer(_)
             | ManagedBot(_)
             | Subscription(_)
+            | SharedWidgetQuery(_)
             | Error(_) => return None,
         };
 
@@ -391,21 +403,11 @@ impl<'de> Deserialize<'de> for UpdateKind {
             where
                 A: MapAccess<'de>,
             {
-                let mut tmp = None;
-
-                // Try to deserialize a borrowed-str key, or else try deserializing an owned
-                // string key
-                let key = map.next_key::<&str>().or_else(|_| {
-                    map.next_key::<String>().map(|k| {
-                        tmp = k;
-                        tmp.as_deref()
-                    })
-                });
-
-                let this = key
+                let this = map
+                    .next_key::<String>()
                     .ok()
                     .flatten()
-                    .and_then(|key| match key {
+                    .and_then(|key| match key.as_str() {
                         "message" => map.next_value::<Message>().ok().map(UpdateKind::Message),
                         "guest_message" => {
                             map.next_value::<Message>().ok().map(UpdateKind::GuestMessage)
@@ -494,6 +496,13 @@ impl<'de> Deserialize<'de> for UpdateKind {
                             .next_value::<MessageGenerationStopped>()
                             .ok()
                             .map(UpdateKind::StoppedMessageGeneration),
+                        "widget_query" => {
+                            map.next_value::<WidgetQuery>().ok().map(UpdateKind::WidgetQuery)
+                        }
+                        "shared_widget_query" => map
+                            .next_value::<SharedWidgetQuery>()
+                            .ok()
+                            .map(UpdateKind::SharedWidgetQuery),
                         _ => Some(empty_error()),
                     })
                     .unwrap_or_else(empty_error);
@@ -576,6 +585,10 @@ impl Serialize for UpdateKind {
             UpdateKind::StoppedMessageGeneration(v) => {
                 s.serialize_newtype_variant(name, 26, "stopped_message_generation", v)
             }
+            UpdateKind::WidgetQuery(v) => s.serialize_newtype_variant(name, 27, "widget_query", v),
+            UpdateKind::SharedWidgetQuery(v) => {
+                s.serialize_newtype_variant(name, 28, "shared_widget_query", v)
+            }
             UpdateKind::Error(v) => v.serialize(s),
         }
     }
@@ -629,7 +642,7 @@ mod test {
         let params = EphemeralMessageParameters::new(UserId(1))
             .callback_query_id("q")
             .replace_callback_query_message(true);
-        assert_eq!(params.receiver_user_id, UserId(1));
+        assert_eq!(params.receiver_user_id, Some(UserId(1)));
         assert_eq!(
             serde_json::to_value(params).unwrap(),
             serde_json::json!({
@@ -685,11 +698,6 @@ mod test {
                     language_code: Some(String::from("en")),
                     is_premium: false,
                     added_to_attachment_menu: false,
-                    has_topics_enabled: false,
-                    allows_users_to_create_topics: false,
-                    can_manage_bots: false,
-                    supports_guest_queries: false,
-                    supports_join_request_queries: None,
                 }),
                 sender_chat: None,
                 is_topic_message: false,
@@ -1086,11 +1094,6 @@ mod test {
                     language_code: Some("en".to_owned()),
                     is_premium: true,
                     added_to_attachment_menu: false,
-                    has_topics_enabled: false,
-                    allows_users_to_create_topics: false,
-                    can_manage_bots: false,
-                    supports_guest_queries: false,
-                    supports_join_request_queries: None,
                 }),
                 date: DateTime::from_timestamp(1721306082, 0).unwrap(),
                 old_reaction: vec![],
@@ -1271,11 +1274,6 @@ mod test {
                             language_code: Some("en".to_owned()),
                             is_premium: true,
                             added_to_attachment_menu: false,
-                            has_topics_enabled: false,
-                            allows_users_to_create_topics: false,
-                            can_manage_bots: false,
-                            supports_guest_queries: false,
-                            supports_join_request_queries: None,
                         },
                     }),
                 },
@@ -1336,11 +1334,6 @@ mod test {
                         language_code: Some("en".to_owned()),
                         is_premium: true,
                         added_to_attachment_menu: false,
-                        has_topics_enabled: false,
-                        allows_users_to_create_topics: false,
-                        can_manage_bots: false,
-                        supports_guest_queries: false,
-                        supports_join_request_queries: None,
                     },
                 }),
             }),
@@ -1375,6 +1368,44 @@ mod test {
                 assert_eq!(media.from.first_name, "Hirrolot");
             }
             _ => panic!("Expected `PurchasedPaidMedia`"),
+        }
+    }
+    // Telegram marks 15-digit Luhn-valid numbers (e.g. IMEIs) as
+    // `bank_card_number`; an entity kind unknown to teloxide used to turn the
+    // whole update into `UpdateKind::Error`.
+    #[test]
+    fn de_text_message_with_new_entity_kinds() {
+        let json = r#"{
+    "message": {
+        "chat": {"id": -1001234567890, "title": "Group", "type": "group"},
+        "date": 1795500000,
+        "from": {"first_name": "User", "id": 123456789, "is_bot": false},
+        "message_id": 42,
+        "text": "490154203237518\n356938035643809",
+        "entities": [
+            {"offset": 0, "length": 15, "type": "bank_card_number"},
+            {"offset": 16, "length": 15, "type": "some_future_entity"}
+        ]
+    },
+    "update_id": 100000001
+}"#;
+
+        let Update { kind, .. } = serde_json::from_str::<Update>(json).unwrap();
+        match kind {
+            UpdateKind::Message(message) => {
+                assert_eq!(message.text(), Some("490154203237518\n356938035643809"));
+                let kinds: Vec<_> = message.entities().unwrap().iter().map(|e| &e.kind).collect();
+                assert_eq!(
+                    kinds,
+                    [
+                        &crate::types::MessageEntityKind::BankCardNumber,
+                        &crate::types::MessageEntityKind::Unknown {
+                            kind: "some_future_entity".into()
+                        }
+                    ]
+                );
+            }
+            other => panic!("Expected `Message`, got {other:?}"),
         }
     }
 }

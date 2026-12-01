@@ -48,13 +48,13 @@ use crate::{
 /// - [`Message`]
 /// - `R` (type of the `bot`)
 /// - `Cmd` (type of the parsed command)
-/// - [`Me`]
+/// - [`BotFullInfo`]
 ///
 /// Each of these types can be accepted as a handler parameter. Note that they
 /// aren't all required at the same time: e.g., you can take only the bot and
-/// the command without [`Me`] and [`Message`].
+/// the command without [`BotFullInfo`] and [`Message`].
 ///
-/// [`Me`]: crate::types::Me
+/// [`BotFullInfo`]: crate::types::BotFullInfo
 /// [`Message`]: crate::types::Message
 /// [`DependencyMap`]: dptree::di::DependencyMap
 ///
