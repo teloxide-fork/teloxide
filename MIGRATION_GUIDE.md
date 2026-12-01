@@ -1,6 +1,13 @@
 This document describes breaking changes of `teloxide` crate, as well as the ways to update code.
 Note that the list of required changes is not fully exhaustive and it may lack something in rare cases.
 
+## unreleased
+
+- Handle the new `AllowedUpdate::Subscription` variant in exhaustive matches [**BC**]. Use `Update::filter_subscription()` to handle `BotSubscriptionUpdated` events.
+- Tracing wrappers preserve the wrapped handler's dependency signature. Supply the handler's and the span function's required dependencies when constructing the dispatcher [**BC**].
+- `Renderer::as_html()` and `Renderer::as_markdown()` escape literal text even without formatting entities. Pass raw text and avoid escaping the returned markup again [**BC**].
+- Derived `BotCommands::bot_commands()` now returns unprefixed names and omits names Telegram cannot register. Descriptions are trimmed and capped at 256 characters; missing or shorter-than-three-character descriptions fall back to the command name (or `Run NAME` for short names). Use the existing prefix for custom parsing; Telegram's menu still sends `/` commands [**BC**].
+
 ## 0.18 -> 0.19
 
 ### teloxide
