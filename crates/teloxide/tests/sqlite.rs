@@ -1,3 +1,5 @@
+#![cfg(any(feature = "sqlite-storage-nativetls", feature = "sqlite-storage-rustls"))]
+
 use std::{
     collections::HashSet,
     fmt::{Debug, Display},

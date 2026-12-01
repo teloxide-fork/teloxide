@@ -1,3 +1,5 @@
+#![cfg(any(feature = "postgres-storage-nativetls", feature = "postgres-storage-rustls"))]
+
 use std::{
     collections::HashSet,
     fmt::{Debug, Display},
