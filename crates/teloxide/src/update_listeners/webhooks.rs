@@ -1,7 +1,9 @@
 //!
-use std::net::SocketAddr;
+use std::{net::SocketAddr, num::NonZeroUsize};
 
-use crate::{requests::Requester, types::InputFile};
+#[cfg(feature = "webhooks-axum")]
+use crate::requests::Requester;
+use crate::types::{AllowedUpdate, InputFile};
 
 /// Options related to setting up webhooks.
 #[must_use]
@@ -56,8 +58,23 @@ pub struct Options {
     /// `a-z`, `0-9`, `_` and `-` are allowed. The header is useful to ensure
     /// that the request comes from a webhook set by you.
     ///
-    /// Default - `teloxide` will generate a random token.
+    /// `teloxide` generates a random token when setting up the webhook if no
+    /// token was provided. With manual setup, supply the same token used when
+    /// registering the webhook with Telegram.
     pub secret_token: Option<String>,
+
+    /// Update types to request from Telegram when registering the webhook.
+    /// If `None`, Telegram retains its previous setting.
+    pub allowed_updates: Option<Vec<AllowedUpdate>>,
+
+    /// The number of updates that can wait in the listener's queue. The
+    /// webhook replies with HTTP 503 when the queue is full, so Telegram can
+    /// retry delivery. Defaults to 128. Must not exceed Tokio's semaphore
+    /// permit limit.
+    pub queue_capacity: NonZeroUsize,
+
+    #[cfg(feature = "webhooks-axum")]
+    check_secret_token: bool,
 }
 
 impl Options {
@@ -73,6 +90,10 @@ impl Options {
             max_connections: None,
             drop_pending_updates: false,
             secret_token: None,
+            allowed_updates: None,
+            queue_capacity: NonZeroUsize::new(128).unwrap(),
+            #[cfg(feature = "webhooks-axum")]
+            check_secret_token: true,
         }
     }
 
@@ -113,10 +134,49 @@ impl Options {
     ///
     /// If the token is invalid.
     #[track_caller]
-    pub fn secret_token(self, token: String) -> Self {
+    pub fn secret_token(mut self, token: String) -> Self {
         check_secret(token.as_bytes()).expect("Invalid secret token");
 
-        Self { secret_token: Some(token), ..self }
+        #[cfg(feature = "webhooks-axum")]
+        {
+            self.check_secret_token = true;
+        }
+        self.secret_token = Some(token);
+        self
+    }
+
+    /// Disable secret token verification. Use this only if the webhook is
+    /// authenticated before requests reach the router (e.g. by a reverse
+    /// proxy). When teloxide registers the webhook, it omits the secret
+    /// token.
+    #[cfg(feature = "webhooks-axum")]
+    pub fn without_secret_token_check(self) -> Self {
+        Self { check_secret_token: false, secret_token: None, ..self }
+    }
+
+    /// Set which update types Telegram should send. Without this option,
+    /// Telegram may still deliver all types: dispatcher hints only filter
+    /// new requests locally and do not change Telegram's previous setting.
+    ///
+    /// An explicit list takes precedence over dispatcher hints. An empty list
+    /// requests Telegram's default update types and disables local filtering.
+    /// For manual webhook registration, set `allowed_updates` in the Telegram
+    /// request yourself; these options can only filter locally in that case.
+    pub fn allowed_updates(self, allowed_updates: Vec<AllowedUpdate>) -> Self {
+        Self { allowed_updates: Some(allowed_updates), ..self }
+    }
+
+    /// Set the maximum number of updates waiting in the listener's queue.
+    ///
+    /// ## Panics
+    ///
+    /// With `webhooks-axum`, if the capacity is above Tokio's semaphore permit
+    /// limit.
+    #[track_caller]
+    pub fn queue_capacity(self, queue_capacity: NonZeroUsize) -> Self {
+        #[cfg(feature = "webhooks-axum")]
+        assert!(queue_capacity.get() <= tokio::sync::Semaphore::MAX_PERMITS);
+        Self { queue_capacity, ..self }
     }
 
     /// Returns `self.secret_token`, generating a new one if it's `None`.
@@ -132,7 +192,7 @@ impl Options {
 }
 
 #[cfg(feature = "webhooks-axum")]
-pub use self::axum::{axum, axum_no_setup, axum_to_router};
+pub use self::axum::{axum, axum_no_setup, axum_to_router, AxumWebhookError};
 
 #[cfg(feature = "webhooks-axum")]
 mod axum;
@@ -142,6 +202,7 @@ mod axum;
 /// Calls `set_webhook` with arguments from `options`.
 ///
 /// Note: this takes out `certificate`.
+#[cfg(feature = "webhooks-axum")]
 async fn setup_webhook<R>(bot: R, options: &mut Options) -> Result<(), R::Err>
 where
     R: Requester,
@@ -149,16 +210,25 @@ where
     use crate::requests::Request;
     use teloxide_core::requests::HasPayload;
 
-    let secret = options.get_or_gen_secret_token().to_owned();
     let &mut Options {
-        ref url, ref mut certificate, max_connections, drop_pending_updates, ..
+        ref url,
+        ref mut certificate,
+        max_connections,
+        drop_pending_updates,
+        ref allowed_updates,
+        check_secret_token,
+        ref secret_token,
+        ..
     } = options;
 
     let mut req = bot.set_webhook(url.clone());
     req.payload_mut().certificate = certificate.take();
     req.payload_mut().max_connections = max_connections;
     req.payload_mut().drop_pending_updates = Some(drop_pending_updates);
-    req.payload_mut().secret_token = Some(secret);
+    if check_secret_token {
+        req.payload_mut().secret_token.clone_from(secret_token);
+    }
+    req.payload_mut().allowed_updates.clone_from(allowed_updates);
 
     req.send().await?;
 
@@ -197,18 +267,4 @@ fn check_secret(bytes: &[u8]) -> Result<&[u8], &'static str> {
     }
 
     Ok(bytes)
-}
-
-/// Returns first (`.0`) field from a tuple as a `&mut` reference.
-///
-/// This hack is needed because there isn't currently a way to easily force a
-/// closure to be higher-ranked (`for<'a> &'a mut _ -> &'a mut _`) which causes
-/// problems when using [`StatefulListener`] to implement update listener.
-///
-/// This could be probably removed once [rfc#3216] is implemented.
-///
-/// [`StatefulListener`]:
-/// [rfc#3216]: https://github.com/rust-lang/rfcs/pull/3216
-fn tuple_first_mut<A, B>(tuple: &mut (A, B)) -> &mut A {
-    &mut tuple.0
 }
