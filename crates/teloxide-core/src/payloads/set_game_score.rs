@@ -18,7 +18,7 @@ impl_payload! {
             /// New score
             pub score: u64,
             /// Unique identifier for the target chat
-            pub chat_id: ChatId,
+            pub chat_id: ChatId [into],
             /// Identifier of the message to edit
             #[serde(flatten)]
             pub message_id: MessageId,
