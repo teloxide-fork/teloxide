@@ -596,7 +596,7 @@ mod tests {
                     file: FileMeta {
                         id: crate::types::FileId("id".to_owned()),
                         unique_id: crate::types::FileUniqueId("uid".to_owned()),
-                        size: 123,
+                        size: Some(123),
                     },
                     width: 100,
                     height: 100,
@@ -690,7 +690,7 @@ mod tests {
                         file: FileMeta {
                             id: crate::types::FileId("id".to_owned()),
                             unique_id: crate::types::FileUniqueId("uid".to_owned()),
-                            size: 0,
+                            size: Some(0),
                         },
                         width: 1,
                         height: 1,
@@ -710,7 +710,7 @@ mod tests {
                         file: FileMeta {
                             id: crate::types::FileId("id".to_owned()),
                             unique_id: crate::types::FileUniqueId("uid".to_owned()),
-                            size: 0,
+                            size: Some(0),
                         },
                         duration: crate::types::Seconds::from_seconds(1),
                         performer: None,
@@ -737,7 +737,7 @@ mod tests {
                         file: FileMeta {
                             id: crate::types::FileId("id".to_owned()),
                             unique_id: crate::types::FileUniqueId("uid".to_owned()),
-                            size: 0,
+                            size: Some(0),
                         },
                         width: 1,
                         height: 1,
@@ -760,7 +760,7 @@ mod tests {
                         file: FileMeta {
                             id: crate::types::FileId("id".to_owned()),
                             unique_id: crate::types::FileUniqueId("uid".to_owned()),
-                            size: 0,
+                            size: Some(0),
                         },
                         duration: crate::types::Seconds::from_seconds(1),
                         mime_type: None,

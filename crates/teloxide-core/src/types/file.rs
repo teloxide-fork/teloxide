@@ -83,17 +83,9 @@ pub struct FileMeta {
     #[serde(rename = "file_unique_id")]
     pub unique_id: FileUniqueId,
 
-    /// File size in bytes.
-    #[serde(rename = "file_size")]
-    // This fallback should never be necessary in practice,
-    // but just in case something goes wrong with the TBA server
-    // (see the test below)
-    #[serde(default = "file_size_fallback")]
-    pub size: u32,
-}
-
-pub(crate) const fn file_size_fallback() -> u32 {
-    u32::MAX
+    /// File size in bytes, if known.
+    #[serde(rename = "file_size", skip_serializing_if = "Option::is_none")]
+    pub size: Option<u64>,
 }
 
 /// Allows access to [`FileMeta`]'s fields for [`File`].
@@ -103,12 +95,12 @@ pub(crate) const fn file_size_fallback() -> u32 {
 /// ```rust
 /// use teloxide_core::types::{File, FileId, FileUniqueId};
 /// #
-/// # let get_file = || File { meta: teloxide_core::types::FileMeta { id: FileId(String::new()), unique_id: FileUniqueId(String::new()), size: 0 }, path: String::new() };
+/// # let get_file = || File { meta: teloxide_core::types::FileMeta { id: FileId(String::new()), unique_id: FileUniqueId(String::new()), size: None }, path: String::new() };
 /// let file: File = get_file();
 ///
 /// let file_id: &FileId = &file.id;
 /// let file_unique_id: &FileUniqueId = &file.unique_id;
-/// let file_size: u32 = file.size;
+/// let file_size: Option<u64> = file.size;
 /// #
 /// # let _ = (file_id, file_unique_id, file_size);
 /// ```
@@ -124,9 +116,6 @@ impl Deref for File {
 mod tests {
     use crate::types::{File, FileId, FileMeta, FileUniqueId};
 
-    // As per <https://github.com/tdlib/telegram-bot-api/issues/192> file size is **not** optional,
-    // But <https://github.com/tdlib/telegram-bot-api/issues/294> suggests that it can be missing in case Telegram servers are going insane.
-    // To be safe, we use a placeholder value.
     #[test]
     fn no_file_size() {
         let json =
@@ -139,7 +128,7 @@ mod tests {
                 meta: FileMeta {
                     id: FileId("FILE_ID".to_owned()),
                     unique_id: FileUniqueId("FILE_UNIQUE_ID".to_owned()),
-                    size: u32::MAX,
+                    size: None,
                 },
                 path: "FILE_PATH".to_owned(),
             }
@@ -158,7 +147,7 @@ mod tests {
             FileMeta {
                 id: FileId("FILE_ID".to_owned()),
                 unique_id: FileUniqueId("FILE_UNIQUE_ID".to_owned()),
-                size: 42
+                size: Some(42)
             }
         );
     }
@@ -174,7 +163,7 @@ mod tests {
                 meta: FileMeta {
                     id: FileId("FILE_ID".to_owned()),
                     unique_id: FileUniqueId("FILE_UNIQUE_ID".to_owned()),
-                    size: 42,
+                    size: Some(42),
                 },
                 path: "FILE_PATH".to_owned(),
             }

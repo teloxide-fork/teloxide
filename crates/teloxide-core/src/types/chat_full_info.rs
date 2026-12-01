@@ -31,6 +31,9 @@ pub struct CustomEmojiId(pub String);
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct ChatFullInfo {
+    /// Active usernames, if any.
+    pub active_usernames: Option<Vec<String>>,
+
     /// A unique identifier for this chat.
     pub id: ChatId,
 
@@ -259,10 +262,6 @@ pub struct ChatFullInfoPublicSupergroup {
     /// A username, for private chats, supergroups and channels if
     /// available.
     pub username: Option<String>,
-
-    /// If non-empty, the list of all active chat usernames; for private chats,
-    /// supergroups and channels.
-    pub active_usernames: Option<Vec<String>>,
 
     /// `true`, if the supergroup chat is a forum (has topics enabled).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -750,6 +749,7 @@ mod tests {
     #[test]
     fn channel_de() {
         let expected = ChatFullInfo {
+            active_usernames: None,
             id: ChatId(-1),
             kind: ChatFullInfoKind::Public(Box::new(ChatFullInfoPublic {
                 title: None,
@@ -821,6 +821,7 @@ mod tests {
     #[test]
     fn private_chat_de() {
         let chat = ChatFullInfo {
+            active_usernames: None,
             id: ChatId(0),
             kind: ChatFullInfoKind::Private(Box::new(ChatFullInfoPrivate {
                 username: Some("username".into()),
@@ -890,6 +891,7 @@ mod tests {
     #[test]
     fn private_roundtrip() {
         let chat = ChatFullInfo {
+            active_usernames: None,
             id: ChatId(0),
             kind: ChatFullInfoKind::Private(Box::new(ChatFullInfoPrivate {
                 username: Some("username".into()),

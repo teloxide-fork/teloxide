@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[display("{_0}%")]
 #[derive(Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
-#[serde(transparent)]
+#[serde(try_from = "u8")]
 pub struct Percentage(u8);
 
 impl Percentage {

@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::types::{Chat, MaybeAnonymousUser, MessageId, ReactionType, User};
 
@@ -19,7 +19,8 @@ pub struct MessageReactionUpdated {
     /// The [`MaybeAnonymousUser::User`] that changed the reaction, if the user
     /// isn't anonymous or the [`MaybeAnonymousUser::Chat`] on behalf of
     /// which the reaction was changed, if the user is anonymous
-    #[serde(deserialize_with = "deserialize_actor", flatten)]
+    #[serde(with = "actor_serde", flatten)]
+    #[cfg_attr(test, schemars(with = "ActorFields"))]
     pub actor: MaybeAnonymousUser,
 
     /// Date of the change in Unix time
@@ -47,18 +48,29 @@ impl MessageReactionUpdated {
 }
 
 #[derive(Deserialize)]
-struct ActorDe {
-    /// The user that changed the reaction, if the user isn't anonymous
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+struct ActorFields {
     user: Option<User>,
-    /// The chat on behalf of which the reaction was changed, if the user is
-    /// anonymous
     actor_chat: Option<Chat>,
 }
 
-fn deserialize_actor<'d, D: Deserializer<'d>>(d: D) -> Result<MaybeAnonymousUser, D::Error> {
-    let ActorDe { user, actor_chat } = ActorDe::deserialize(d)?;
+mod actor_serde {
+    use super::*;
 
-    Ok(actor_chat.map(MaybeAnonymousUser::Chat).or(user.map(MaybeAnonymousUser::User)).unwrap())
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<MaybeAnonymousUser, D::Error> {
+        let fields = ActorFields::deserialize(deserializer)?;
+        MaybeAnonymousUser::from_wire(fields.user, fields.actor_chat)
+            .ok_or_else(|| serde::de::Error::missing_field("user or actor_chat"))
+    }
+
+    pub(super) fn serialize<S: Serializer>(
+        value: &MaybeAnonymousUser,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize_wire("actor_chat", serializer)
+    }
 }
 
 #[cfg(test)]

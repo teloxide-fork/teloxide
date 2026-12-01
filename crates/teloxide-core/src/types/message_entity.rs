@@ -208,14 +208,31 @@ impl<'a> MessageEntityRef<'a> {
         self.message
     }
 
-    /// Parses telegram [`MessageEntity`]s converting offsets to UTF-8.
+    /// Parses Telegram entities, returning an empty list if any range is
+    /// invalid. Use [`Self::try_parse`] to distinguish malformed offsets
+    /// from an empty list.
     #[must_use]
     pub fn parse(text: &'a str, entities: &'a [MessageEntity]) -> Vec<Self> {
+        Self::try_parse(text, entities).unwrap_or_default()
+    }
+
+    /// Converts UTF-16 entity offsets into UTF-8 byte ranges.
+    ///
+    /// Returns an error if a range overflows, exceeds the text, or splits a
+    /// surrogate pair.
+    pub fn try_parse(
+        text: &'a str,
+        entities: &'a [MessageEntity],
+    ) -> Result<Vec<Self>, MessageEntityParseError> {
         // This creates entities with **wrong** offsets (UTF-16) that we later patch.
         let mut entities: Vec<_> = entities
             .iter()
-            .map(|e| Self { message: text, range: e.offset..e.offset + e.length, kind: &e.kind })
-            .collect();
+            .map(|e| {
+                let end =
+                    e.offset.checked_add(e.length).ok_or(MessageEntityParseError::Overflow)?;
+                Ok(Self { message: text, range: e.offset..end, kind: &e.kind })
+            })
+            .collect::<Result<_, _>>()?;
 
         // Convert offsets
 
@@ -229,30 +246,47 @@ impl<'a> MessageEntityRef<'a> {
         // removed more easily
         offsets.sort_unstable_by_key(|&&mut offset| cmp::Reverse(offset));
 
-        let _ = text
-            .chars()
-            .chain(['\0']) // this is needed to process offset pointing at the end of the string
-            .try_fold((0, 0), |(len_utf8, len_utf16), c| {
-                // Stop if there are no more offsets to patch
-                if offsets.is_empty() {
-                    return None;
+        let mut len_utf16 = 0;
+        for (len_utf8, next) in
+            text.char_indices().map(|(i, c)| (i, c.len_utf16())).chain([(text.len(), 0)])
+        {
+            // Stop if there are no more offsets to patch
+            if offsets.is_empty() {
+                break;
+            }
+
+            // Patch all offsets that can be patched
+            while let Some(&&mut offset) = offsets.last() {
+                if offset > len_utf16 {
+                    break;
                 }
-
-                // Patch all offsets that can be patched
-                while offsets.last().map(|&&mut offset| offset <= len_utf16).unwrap_or(false) {
-                    let offset = offsets.pop().unwrap();
-                    assert_eq!(*offset, len_utf16, "Invalid utf-16 offset");
-
-                    // Patch the offset to be UTF-8
+                if offset < len_utf16 {
+                    return Err(MessageEntityParseError::SurrogateBoundary);
+                }
+                if let Some(offset) = offsets.pop() {
                     *offset = len_utf8;
                 }
+            }
+            len_utf16 += next;
+        }
 
-                // Update "running" length
-                Some((len_utf8 + c.len_utf8(), len_utf16 + c.len_utf16()))
-            });
-
-        entities
+        if offsets.is_empty() {
+            Ok(entities)
+        } else {
+            Err(MessageEntityParseError::OutOfBounds)
+        }
     }
+}
+
+/// An invalid UTF-16 range in a Telegram message entity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
+pub enum MessageEntityParseError {
+    #[error("entity offset plus length overflows")]
+    Overflow,
+    #[error("entity offset or end exceeds the text length")]
+    OutOfBounds,
+    #[error("entity offset or end splits a UTF-16 surrogate pair")]
+    SurrogateBoundary,
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

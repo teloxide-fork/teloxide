@@ -147,7 +147,14 @@ impl Poll {
     pub fn mentioned_users(&self) -> impl Iterator<Item = &User> {
         use crate::util::{flatten, mentioned_users_from_entities};
 
-        flatten(self.explanation_entities.as_deref().map(mentioned_users_from_entities))
+        [&self.question_entities, &self.explanation_entities, &self.description_entities]
+            .into_iter()
+            .flat_map(|entities| flatten(entities.as_deref().map(mentioned_users_from_entities)))
+            .chain(self.options.iter().flat_map(|option| {
+                option.added_by_user.iter().chain(flatten(
+                    option.text_entities.as_deref().map(mentioned_users_from_entities),
+                ))
+            }))
     }
 }
 

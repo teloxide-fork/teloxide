@@ -1,5 +1,3 @@
-use std::iter;
-
 use serde::Serialize;
 
 use crate::types::{InputFile, Seconds};
@@ -32,30 +30,28 @@ impl InputPaidMedia {
     pub(crate) fn files(&self) -> impl Iterator<Item = &InputFile> {
         use InputPaidMedia::*;
 
-        let (media, thumbnail) = match self {
-            Photo(InputPaidMediaPhoto { media, .. }) => (media, None),
-            Video(input_paid_media_video) => {
-                (&input_paid_media_video.media, input_paid_media_video.thumbnail.as_ref())
-            }
-            LivePhoto(InputPaidMediaLivePhoto { media, photo }) => (media, Some(photo)),
+        let files = match self {
+            Photo(InputPaidMediaPhoto { media }) => [Some(media), None, None],
+            Video(video) => [Some(&video.media), video.thumbnail.as_ref(), video.cover.as_ref()],
+            LivePhoto(InputPaidMediaLivePhoto { media, photo }) => [Some(media), Some(photo), None],
         };
 
-        iter::once(media).chain(thumbnail)
+        files.into_iter().flatten()
     }
 
     /// Returns an iterator of all files in this input media
     pub(crate) fn files_mut(&mut self) -> impl Iterator<Item = &mut InputFile> {
         use InputPaidMedia::*;
 
-        let (media, thumbnail) = match self {
-            Photo(InputPaidMediaPhoto { media, .. }) => (media, None),
-            Video(input_paid_media_video) => {
-                (&mut input_paid_media_video.media, input_paid_media_video.thumbnail.as_mut())
+        let files = match self {
+            Photo(InputPaidMediaPhoto { media }) => [Some(media), None, None],
+            Video(video) => {
+                [Some(&mut video.media), video.thumbnail.as_mut(), video.cover.as_mut()]
             }
-            LivePhoto(InputPaidMediaLivePhoto { media, photo }) => (media, Some(photo)),
+            LivePhoto(InputPaidMediaLivePhoto { media, photo }) => [Some(media), Some(photo), None],
         };
 
-        iter::once(media).chain(thumbnail)
+        files.into_iter().flatten()
     }
 }
 

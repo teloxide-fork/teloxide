@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## unreleased
 
+### Fixed
+
+- Use 64-bit integers for direct-message topic IDs and payment amounts, prices and tips that can exceed 32 bits [**BC**].
+- Represent file sizes as `Option<u64>` and omit missing sizes instead of fabricating a sentinel [**BC**].
+- Honor inherited chat permissions and serialize explicit booleans for reactions, tag edits, and topic management.
+- Correct Telegram Passport element discriminators and allow omitted selfies. The temporary registration variant is `TemporaryRegistration` [**BC**].
+- Round-trip anonymous reaction actors and poll voters, indefinite live periods, and inaccessible callback messages. Collect uploaded video covers in multipart requests.
+- Preserve unknown message content and reject malformed known content. Retain paid-media captions and list active usernames on common chat info [**BC**].
+- Add fallible UTF-16 entity range parsing and validate percentages on deserialization.
+- Read representable poll option media and compare poll/rich input structurally. `InputPollOption` no longer implements `Eq` or `Hash` because some options contain floating-point coordinates [**BC**].
+- Preserve the data of unknown inline keyboard actions and unknown gift origin names [**BC**].
+- Accept reply keyboard strings and empty poll requests; include more users in `mentioned_users()`.
+
 ## 0.15.0 - 2026-12-01
 
 ### Added

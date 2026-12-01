@@ -7,7 +7,7 @@ use crate::types::{
 };
 
 /// A block in a rich formatted message to be sent.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum InputRichBlock {
@@ -44,7 +44,7 @@ pub enum InputRichBlock {
 
 macro_rules! text_block {
     ($name:ident) => {
-        #[derive(Clone, Debug, Serialize)]
+        #[derive(Clone, Debug, PartialEq, Serialize)]
         #[cfg_attr(test, derive(schemars::JsonSchema))]
         pub struct $name {
             pub text: RichText,
@@ -63,7 +63,7 @@ macro_rules! text_block {
 
 /// An item of a rich-message list.
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockListItem {
     pub blocks: Vec<InputRichBlock>,
@@ -101,7 +101,7 @@ impl InputRichBlockListItem {
 
 text_block!(InputRichBlockParagraph);
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockSectionHeading {
     pub text: RichText,
@@ -122,7 +122,7 @@ impl InputRichBlockSectionHeading {
 }
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockPreformatted {
     pub text: RichText,
@@ -144,11 +144,11 @@ impl InputRichBlockPreformatted {
 
 text_block!(InputRichBlockFooter);
 
-#[derive(Clone, Copy, Debug, Default, Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockDivider {}
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockMathematicalExpression {
     pub expression: String,
@@ -163,7 +163,7 @@ impl InputRichBlockMathematicalExpression {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockAnchor {
     pub name: String,
@@ -178,7 +178,7 @@ impl InputRichBlockAnchor {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockList {
     pub items: Vec<InputRichBlockListItem>,
@@ -194,7 +194,7 @@ impl InputRichBlockList {
 }
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockBlockQuotation {
     pub blocks: Vec<InputRichBlock>,
@@ -215,7 +215,7 @@ impl InputRichBlockBlockQuotation {
 }
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockPullQuotation {
     pub text: RichText,
@@ -224,7 +224,7 @@ pub struct InputRichBlockPullQuotation {
 
 /// An expandable block quotation.
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockExpandableBlockQuotation {
     /// Content of the block.
@@ -268,7 +268,7 @@ impl InputRichBlockPullQuotation {
 macro_rules! block_collection {
     ($name:ident) => {
         #[serde_with::skip_serializing_none]
-        #[derive(Clone, Debug, Serialize)]
+        #[derive(Clone, Debug, PartialEq, Serialize)]
         #[cfg_attr(test, derive(schemars::JsonSchema))]
         pub struct $name {
             pub blocks: Vec<InputRichBlock>,
@@ -293,7 +293,7 @@ block_collection!(InputRichBlockCollage);
 block_collection!(InputRichBlockSlideshow);
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockTable {
     pub cells: Vec<Vec<RichBlockTableCell>>,
@@ -331,7 +331,7 @@ impl InputRichBlockTable {
     }
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockDetails {
     pub summary: RichText,
@@ -358,7 +358,7 @@ impl InputRichBlockDetails {
 }
 
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockMap {
     pub location: Location,
@@ -370,7 +370,7 @@ pub struct InputRichBlockMap {
 
 /// A row of buttons in a rich formatted message.
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichBlockButtons {
     pub buttons: Vec<RichMessageButton>,
@@ -422,7 +422,7 @@ impl InputRichBlockMap {
 
 macro_rules! media_block {
     ($name:ident, $field:ident, $media:ty, $media_type:literal) => {
-        #[derive(Clone, Debug)]
+        #[derive(Clone, Debug, PartialEq)]
         #[cfg_attr(test, derive(schemars::JsonSchema))]
         pub struct $name {
             pub $field: $media,

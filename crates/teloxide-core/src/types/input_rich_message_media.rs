@@ -4,7 +4,7 @@ use crate::types::InputRichMedia;
 
 /// Media available to blocks in an
 /// [`InputRichMessage`](crate::types::InputRichMessage).
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichMessageMedia {
     /// Identifier referenced by rich-message media blocks.

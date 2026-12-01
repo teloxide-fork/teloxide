@@ -21,13 +21,9 @@ pub struct RichMessage {
 /// Exactly **one** of the fields `html`, `markdown`, or `blocks` must be used
 /// (not enforced by the type).
 ///
-/// Note: equality comparisons for values carrying freshly-constructed
-/// uploadable file content are not stable; see the [`PartialEq`] impl docs
-/// for details.
-///
 /// [The official docs](https://core.telegram.org/bots/api#inputrichmessage).
 #[serde_with::skip_serializing_none]
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
 pub struct InputRichMessage {
     /// Content of the rich message to send described using HTML formatting.
@@ -75,20 +71,6 @@ impl InputFileLike for Option<InputRichMessage> {
         if let Some(message) = self {
             message.move_into(into);
         }
-    }
-}
-
-/// Equality is only meaningful/stable for values that don't carry
-/// freshly-constructed uploadable file content (i.e. `html`/`markdown`-only
-/// messages, or `blocks`/`media` that only reference existing `file_id`s or
-/// URLs). `InputFile` variants that need to be uploaded (`memory`/`file`/
-/// `read`) lazily generate a random attachment id on first serialization,
-/// cached per-instance; two independently constructed values carrying
-/// otherwise-identical new-upload `InputFile` content may therefore compare
-/// unequal, because each one generates its own random attachment id.
-impl PartialEq for InputRichMessage {
-    fn eq(&self, other: &Self) -> bool {
-        serde_json::to_value(self).ok() == serde_json::to_value(other).ok()
     }
 }
 

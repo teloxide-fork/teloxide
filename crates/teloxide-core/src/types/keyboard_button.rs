@@ -14,6 +14,8 @@ use crate::types::{
 #[serde_with::skip_serializing_none]
 #[derive(Clone, Debug, Eq, Hash, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(test, derive(schemars::JsonSchema))]
+#[serde(from = "KeyboardButtonWire")]
+#[cfg_attr(test, schemars(!from))]
 pub struct KeyboardButton {
     /// Text of the button. If none of the optional fields are used, it will
     /// be sent as a message when the button is pressed.
@@ -37,6 +39,30 @@ pub struct KeyboardButton {
     /// requested.
     #[serde(flatten)]
     pub request: Option<ButtonRequest>,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum KeyboardButtonWire {
+    Text(String),
+    Object {
+        text: String,
+        icon_custom_emoji_id: Option<CustomEmojiId>,
+        style: Option<ButtonStyle>,
+        #[serde(flatten)]
+        request: Option<ButtonRequest>,
+    },
+}
+
+impl From<KeyboardButtonWire> for KeyboardButton {
+    fn from(wire: KeyboardButtonWire) -> Self {
+        match wire {
+            KeyboardButtonWire::Text(text) => Self::new(text),
+            KeyboardButtonWire::Object { text, icon_custom_emoji_id, style, request } => {
+                Self { text, icon_custom_emoji_id, style, request }
+            }
+        }
+    }
 }
 
 impl KeyboardButton {

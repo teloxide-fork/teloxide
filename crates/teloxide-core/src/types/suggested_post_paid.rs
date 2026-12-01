@@ -21,7 +21,7 @@ pub struct SuggestedPostPaid {
 
     /// The amount of the currency that was received by the channel in
     /// nanotoncoins; for payments in toncoins only
-    pub amount: Option<u32>,
+    pub amount: Option<u64>,
 
     /// The amount of Telegram Stars that was received by the channel; for
     /// payments in Telegram Stars only

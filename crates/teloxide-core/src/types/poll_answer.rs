@@ -1,4 +1,4 @@
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::types::{Chat, MaybeAnonymousUser, PollId, User};
 
@@ -14,7 +14,8 @@ pub struct PollAnswer {
     ///
     /// If the voter isn't anonymous, stores the user that changed
     /// the answer to the poll
-    #[serde(deserialize_with = "deserialize_voter", flatten)]
+    #[serde(with = "voter_serde", flatten)]
+    #[cfg_attr(test, schemars(with = "VoterFields"))]
     pub voter: MaybeAnonymousUser,
 
     /// 0-based identifiers of answer options, chosen by the user.
@@ -33,21 +34,29 @@ pub struct PollAnswer {
 /// `None`, but rather actual value for backward compatibility, the field `user`
 /// in such objects will contain the user 136817688 (@Channel_Bot).
 #[derive(Deserialize)]
-struct VoterDe {
-    /// The chat that changed the answer to the poll, if the voter is anonymous
-    pub voter_chat: Option<Chat>,
-
-    /// The user that changed the answer to the poll, if the voter isn't
-    /// anonymous
-    pub user: Option<User>,
+#[cfg_attr(test, derive(schemars::JsonSchema))]
+struct VoterFields {
+    user: Option<User>,
+    voter_chat: Option<Chat>,
 }
 
-fn deserialize_voter<'d, D: Deserializer<'d>>(d: D) -> Result<MaybeAnonymousUser, D::Error> {
-    let VoterDe { voter_chat, user } = VoterDe::deserialize(d)?;
-    voter_chat
-        .map(MaybeAnonymousUser::Chat)
-        .or_else(|| user.map(MaybeAnonymousUser::User))
-        .ok_or_else(|| serde::de::Error::missing_field("user or voter_chat"))
+mod voter_serde {
+    use super::*;
+
+    pub(super) fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<MaybeAnonymousUser, D::Error> {
+        let fields = VoterFields::deserialize(deserializer)?;
+        MaybeAnonymousUser::from_wire(fields.user, fields.voter_chat)
+            .ok_or_else(|| serde::de::Error::missing_field("user or voter_chat"))
+    }
+
+    pub(super) fn serialize<S: Serializer>(
+        value: &MaybeAnonymousUser,
+        serializer: S,
+    ) -> Result<S::Ok, S::Error> {
+        value.serialize_wire("voter_chat", serializer)
+    }
 }
 
 #[cfg(test)]
