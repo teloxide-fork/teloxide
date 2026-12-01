@@ -65,7 +65,7 @@ macro_rules! ftyid {
 
 impl<B: Requester> Requester for Throttle<B>
 where
-    B::Err: AsResponseParameters,
+    B::Err: AsResponseParameters + From<crate::RequestError>,
 
     B::SendWidget: Clone + Send + Sync + 'static,
     B::SendSharedWidget: Clone + Send + Sync + 'static,

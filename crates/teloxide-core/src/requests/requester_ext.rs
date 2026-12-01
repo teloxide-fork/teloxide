@@ -53,7 +53,7 @@ pub trait RequesterExt: Requester {
     fn throttle(self, limits: Limits) -> Throttle<Self>
     where
         Self: Sized + Clone + Send + Sync + 'static,
-        Self::Err: crate::errors::AsResponseParameters,
+        Self::Err: crate::errors::AsResponseParameters + From<crate::RequestError>,
         Self::GetChat: Send,
     {
         Throttle::new_spawn(self, limits)

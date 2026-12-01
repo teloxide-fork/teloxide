@@ -37,6 +37,14 @@ pub enum RequestError {
     #[error(transparent)]
     InvalidJson(InvalidJson),
 
+    /// The throttling worker stopped before sending the request.
+    #[error("The throttle worker stopped")]
+    ThrottleWorkerStopped,
+
+    /// The global or per-chat throttling queue could not admit the request.
+    #[error("The throttle queue is full")]
+    ThrottleQueueFull,
+
     /// Occurs when trying to send a file to Telegram.
     #[error("An I/O error: {0}")]
     Io(#[from] Arc<io::Error>),

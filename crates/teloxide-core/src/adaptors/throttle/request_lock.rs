@@ -1,45 +1,33 @@
-use std::pin::Pin;
+use tokio::sync::oneshot;
 
-use futures::{
-    task::{Context, Poll},
-    Future,
-};
-use tokio::sync::{
-    mpsc,
-    oneshot::{self, Receiver, Sender},
-};
+use crate::RequestError;
 
-use crate::adaptors::throttle::FreezeUntil;
+use super::FreezeUntil;
 
 pub(super) fn channel() -> (RequestLock, RequestWaiter) {
     let (tx, rx) = oneshot::channel();
-    let tx = RequestLock(tx);
-    let rx = RequestWaiter(rx);
-    (tx, rx)
+    (RequestLock(tx), rx)
 }
 
-#[must_use]
-pub(super) struct RequestLock(Sender<(bool, mpsc::Sender<FreezeUntil>)>);
+pub(super) struct RequestLock(oneshot::Sender<Result<Permit, RequestError>>);
 
-#[must_use]
-#[pin_project::pin_project]
-pub(super) struct RequestWaiter(#[pin] Receiver<(bool, mpsc::Sender<FreezeUntil>)>);
+type RequestWaiter = oneshot::Receiver<Result<Permit, RequestError>>;
+
+pub(super) struct Permit {
+    pub(super) retry: bool,
+    pub(super) finished: oneshot::Sender<(FreezeUntil, Option<RequestLock>)>,
+}
 
 impl RequestLock {
-    pub(super) fn unlock(self, retry: bool, freeze: mpsc::Sender<FreezeUntil>) -> Result<(), ()> {
-        self.0.send((retry, freeze)).map_err(drop)
+    pub(super) fn unlock(self, permit: Permit) -> bool {
+        self.0.send(Ok(permit)).is_ok()
     }
-}
 
-impl Future for RequestWaiter {
-    type Output = (bool, mpsc::Sender<FreezeUntil>);
+    pub(super) fn reject(self) {
+        let _ = self.0.send(Err(RequestError::ThrottleQueueFull));
+    }
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.project();
-        match this.0.poll(cx) {
-            Poll::Ready(Ok(ret)) => Poll::Ready(ret),
-            Poll::Ready(Err(_)) => panic!("`RequestLock` is dropped by the throttle worker"),
-            Poll::Pending => Poll::Pending,
-        }
+    pub(super) fn is_cancelled(&self) -> bool {
+        self.0.is_closed()
     }
 }
